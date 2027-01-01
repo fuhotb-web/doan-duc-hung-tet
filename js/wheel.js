@@ -4,7 +4,7 @@ import { rollLixiOnline } from "./supabase-client.js";
 const TOTAL_WEIGHT = WHEEL_PRIZES.reduce((sum, p) => sum + p.weight, 0);
 const SLICE_ANGLE = (Math.PI * 2) / WHEEL_PRIZES.length;
 
-export function createLuckyWheel({ ensureAudioCtx, playUiSfx, spawnBurst, getVisitorName, onSpinSaved }) {
+export function createLuckyWheel({ ensureAudioCtx, playUiSfx, spawnBurst, getVisitorName, onSpinSaved, canSpin, onSpinComplete }) {
   const wheelCanvas = document.getElementById("lucky-wheel-canvas");
   const wctx = wheelCanvas.getContext("2d");
   const spinBtn = document.getElementById("btn-spin-wheel");
@@ -130,6 +130,7 @@ export function createLuckyWheel({ ensureAudioCtx, playUiSfx, spawnBurst, getVis
 
   async function spin() {
     if (wheelSpinning) return;
+    if (canSpin && !canSpin()) return;
     wheelSpinning = true;
     spinBtn.disabled = true;
     wheelResult.textContent = "Đang quay đón lộc đầu năm...";
@@ -193,6 +194,7 @@ export function createLuckyWheel({ ensureAudioCtx, playUiSfx, spawnBurst, getVis
           spawnBurst(rect.left + rect.width / 2, rect.top + rect.height / 2, prize.label === "100k" ? 48 : 28);
         }
         if (onlineRecord && onSpinSaved) onSpinSaved(onlineRecord);
+        if (onSpinComplete) onSpinComplete(prize, onlineRecord);
       }
     }
 
