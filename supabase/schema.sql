@@ -312,7 +312,7 @@ values (
   'tet-media',
   'tet-media',
   true,
-  10485760,
+  52428800,
   array[
     'image/jpeg', 'image/png', 'image/webp', 'image/gif',
     'audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg', 'audio/webm', 'audio/x-m4a'
@@ -379,3 +379,40 @@ begin
   end if;
 end;
 $$;
+
+-- 7. Mini-game leaderboard (Hứng bao lì xì)
+create table if not exists public.game_scores (
+  id bigint generated always as identity primary key,
+  player_name text not null default 'Khách xuân' check (char_length(trim(player_name)) between 1 and 40),
+  score integer not null check (score between 0 and 500),
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_game_scores_rank on public.game_scores (score desc, created_at desc);
+
+alter table public.game_scores enable row level security;
+
+drop policy if exists "game_scores_select_public" on public.game_scores;
+create policy "game_scores_select_public"
+  on public.game_scores for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "game_scores_insert_public" on public.game_scores;
+create policy "game_scores_insert_public"
+  on public.game_scores for insert
+  to anon, authenticated
+  with check (
+    score between 0 and 500
+    and char_length(trim(player_name)) between 1 and 40
+  );
+
+drop policy if exists "game_scores_delete_admin" on public.game_scores;
+create policy "game_scores_delete_admin"
+  on public.game_scores for delete
+  to authenticated
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+
+revoke all on public.game_scores from anon, authenticated;
+grant select, insert on public.game_scores to anon, authenticated;
+grant delete on public.game_scores to authenticated;
