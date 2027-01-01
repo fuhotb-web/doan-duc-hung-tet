@@ -22,13 +22,21 @@ import {
   deleteWish,
   fetchRecentSpins,
   clearAllSpins,
+  deleteSpin,
+  fetchGameScores,
+  clearAllGameScores,
+  deleteGameScore,
+  fetchTracks,
+  createTrack,
+  updateTrack,
+  deleteTrack,
   incrementVisit,
   changeAdminPassword,
   uploadMediaFile,
   subscribeRealtime,
 } from "./supabase-client.js";
 import { createEffectsEngine } from "./effects.js";
-import { createAudioEngine } from "./audio.js";
+import { createAudioEngine, BUILTIN_TRACK } from "./audio.js";
 import { createLuckyWheel } from "./wheel.js";
 import { createLixiGame } from "./game.js";
 
@@ -78,6 +86,8 @@ let profile = { ...DEFAULT_PROFILE };
 let memories = [...DEFAULT_MEMORIES];
 let wishes = [];
 let recentSpins = [];
+let gameScores = [];
+let tracks = [];
 let currentTab = 0;
 let clockOpen = false;
 let currentUser = null;
@@ -87,8 +97,7 @@ let tetCelebrated = false;
 let draftAvatarUrl = "";
 let draftAvatarFile = null;
 let draftBgFile = null;
-let draftAudioFile = null;
-let draftAudioUrl = "";
+let draftNewAudioFile = null;
 let draftQrFile = null;
 let draftQrUrl = "";
 
@@ -182,11 +191,8 @@ function applyProfile() {
   document.documentElement.style.setProperty("--bg-dim", (dim / 100).toFixed(2));
   document.documentElement.style.setProperty("--bg-blur", `${blur}px`);
 
-  audio.applyDefaultAudioConfig({
-    audioUrl: profile.audio_url || "",
-    audioTitle: profile.audio_title || "ptalove",
-    defaultTrack: profile.default_track || "custom",
-  });
+  audio.setVisualizerStyle(profile.visualizer_style || "bars");
+  audio.setPlaylist(tracks, { defaultTrack: profile.default_track || "nammobinhan" });
 
   // QR button visibility
   const qrBtn = document.getElementById("btn-open-qr");
@@ -595,12 +601,113 @@ function closeAllModals() {
   if (mixer) mixer.classList.remove("is-open");
 }
 
+function renderAdminTracks() {
+  const wrap = document.getElementById("admin-tracks-list");
+  if (!wrap) return;
+  const activeDef = profile.default_track || "nammobinhan";
+  const isBuiltinDef = activeDef === "nammobinhan";
+  let html = `
+    <div class="admin-track-row ${isBuiltinDef ? "is-default" : ""}">
+      <div class="flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <span class="text-xs font-bold text-amber-100">${escapeHtml(BUILTIN_TRACK.name)}</span>
+          <span class="text-[9.5px] text-amber-200/70 ml-1">• Mặc định hệ thống</span>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold border border-amber-300/35 text-amber-100" data-play-track="nammobinhan">Phát</button>
+          <button type="button" class="px-2 py-0.5 rounded text-[10px] font-bold ${isBuiltinDef ? "bg-amber-300 text-[#3b070c]" : "border border-amber-300/45 text-amber-200"}" data-default-track="nammobinhan">${isBuiltinDef ? "Đang mặc định" : "Đặt mặc định"}</button>
+        </div>
+      </div>
+    </div>
+  `;
+
+  if (!tracks.length) {
+    html += `<p class="text-[11px] text-amber-100/55 text-center py-2">Chưa có bài nhạc nào do bạn thêm. Hãy dán link hoặc tải file ở trên!</p>`;
+  } else {
+    html += tracks.map((t) => {
+      const key = `track:${t.id}`;
+      const isDef = activeDef === key;
+      return `
+        <div class="admin-track-row ${isDef ? "is-default" : ""}" data-track-id="${Number(t.id)}">
+          <div class="flex items-center gap-1.5">
+            <input type="text" class="tet-input trk-title flex-1" style="padding:4px 7px;font-size:11px;" maxlength="80" value="${escapeHtml(t.title)}" />
+            <button type="button" class="px-2 py-1 rounded text-[10px] font-bold bg-amber-300/90 text-[#3b070c]" data-rename-track="${Number(t.id)}">Lưu tên</button>
+          </div>
+          <p class="text-[9.5px] text-amber-100/50 truncate">${escapeHtml(t.url)}</p>
+          <div class="flex items-center justify-end gap-1">
+            <button type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold border border-amber-300/35 text-amber-100" data-play-track="${escapeHtml(key)}">Phát</button>
+            <button type="button" class="px-2 py-0.5 rounded text-[10px] font-bold ${isDef ? "bg-amber-300 text-[#3b070c]" : "border border-amber-300/45 text-amber-200"}" data-default-track="${escapeHtml(key)}">${isDef ? "Đang mặc định" : "Đặt mặc định"}</button>
+            <button type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold text-rose-200 border border-rose-300/35 hover:bg-rose-500/20" data-del-track="${Number(t.id)}">Xóa</button>
+          </div>
+        </div>
+      `;
+    }).join("");
+  }
+  wrap.innerHTML = html;
+}
+
+function renderAdminContentLists() {
+  const vEl = document.getElementById("adm-stat-visits");
+  const wEl = document.getElementById("adm-stat-wishes");
+  const sEl = document.getElementById("adm-stat-spins");
+  if (vEl) vEl.textContent = (Number(profile.visit_count) || 0).toLocaleString("vi-VN");
+  if (wEl) wEl.textContent = String(wishes.length);
+  if (sEl) sEl.textContent = String(recentSpins.length);
+
+  const wWrap = document.getElementById("admin-wishes-list");
+  if (wWrap) {
+    if (!wishes.length) {
+      wWrap.innerHTML = `<p class="text-[11px] text-amber-100/55 text-center py-2">Chưa có lời chúc nào.</p>`;
+    } else {
+      wWrap.innerHTML = wishes.map((w) => `
+        <div class="spin-row" style="align-items:flex-start;">
+          <div class="min-w-0 flex-1">
+            <p class="text-[11px] font-bold text-amber-200">${w.is_pinned ? "📌 " : ""}${escapeHtml(w.sender_name)}</p>
+            <p class="text-[10.5px] text-[#fffaf0]/80 break-words">${escapeHtml(w.message)}</p>
+          </div>
+          <div class="flex flex-col gap-1 shrink-0">
+            <button type="button" class="px-1.5 py-0.5 rounded text-[9.5px] border border-amber-300/40 text-amber-200" data-adm-pin="${Number(w.id)}" data-pinned="${w.is_pinned ? "1" : "0"}">${w.is_pinned ? "Bỏ ghim" : "Ghim"}</button>
+            <button type="button" class="px-1.5 py-0.5 rounded text-[9.5px] border border-rose-300/35 text-rose-200" data-adm-del-wish="${Number(w.id)}">Xóa</button>
+          </div>
+        </div>
+      `).join("");
+    }
+  }
+
+  const spWrap = document.getElementById("admin-spins-list");
+  if (spWrap) {
+    if (!recentSpins.length) {
+      spWrap.innerHTML = `<p class="text-[11px] text-amber-100/55 text-center py-2">Chưa có lượt quay nào.</p>`;
+    } else {
+      spWrap.innerHTML = recentSpins.map((s) => `
+        <div class="spin-row" style="padding:5px 9px;font-size:11px;">
+          <span class="truncate text-amber-100">${escapeHtml(s.visitor_name)} — <b class="text-amber-300">${escapeHtml(s.prize_label)}</b></span>
+          <button type="button" class="px-1.5 py-0.5 rounded text-[9.5px] border border-rose-300/35 text-rose-200 shrink-0" data-adm-del-spin="${Number(s.id)}">Xóa</button>
+        </div>
+      `).join("");
+    }
+  }
+
+  const scWrap = document.getElementById("admin-scores-list");
+  if (scWrap) {
+    if (!gameScores.length) {
+      scWrap.innerHTML = `<p class="text-[11px] text-amber-100/55 text-center py-2">Chưa có điểm mini-game.</p>`;
+    } else {
+      scWrap.innerHTML = gameScores.map((s, idx) => `
+        <div class="spin-row" style="padding:5px 9px;font-size:11px;">
+          <span class="truncate text-amber-100"><b>#${idx + 1}</b> ${escapeHtml(s.player_name)} — <b class="text-amber-300">${Number(s.score) || 0} đ</b></span>
+          <button type="button" class="px-1.5 py-0.5 rounded text-[9.5px] border border-rose-300/35 text-rose-200 shrink-0" data-adm-del-score="${Number(s.id)}">Xóa</button>
+        </div>
+      `).join("");
+    }
+  }
+}
+
 function populateEditModal() {
   draftAvatarUrl = profile.avatar_url || "";
   draftAvatarFile = null;
   draftBgFile = null;
-  draftAudioFile = null;
-  draftAudioUrl = profile.audio_url || "";
+  draftNewAudioFile = null;
   draftQrFile = null;
   draftQrUrl = profile.qr_url || "";
 
@@ -622,17 +729,15 @@ function populateEditModal() {
   document.getElementById("lbl-bg-dim").textContent = `${profile.bg_dim ?? 54}%`;
   document.getElementById("f-bg-blur").value = profile.bg_blur ?? 1;
   document.getElementById("lbl-bg-blur").textContent = `${profile.bg_blur ?? 1}px`;
-  document.getElementById("f-default-track").value = profile.default_track || "custom";
-  document.getElementById("f-audio-title").value = profile.audio_title || "ptalove";
-  document.getElementById("f-audio-url").value = draftAudioUrl.startsWith("http") ? draftAudioUrl : "";
-  document.getElementById("f-audio-status").textContent = draftAudioUrl
-    ? `Nhạc tùy chỉnh: ${profile.audio_title || "Đã tải lên"}`
-    : "Nhạc gốc: ptalove (assets/ptalove.m4a)";
+  document.getElementById("f-visualizer-style").value = profile.visualizer_style || "bars";
+  document.getElementById("f-new-audio-status").textContent = "Hỗ trợ MP3, M4A, WAV, OGG tối đa 25 MB";
   document.getElementById("f-qr-url").value = draftQrUrl.startsWith("http") ? draftQrUrl : "";
   document.getElementById("f-qr-note").value = profile.qr_note || "";
   document.getElementById("f-qr-status").textContent = draftQrUrl ? "Đã gắn ảnh QR" : "Chưa gắn mã QR";
   document.getElementById("f-spin-limit").checked = Boolean(profile.spin_limit_daily);
+  renderAdminTracks();
   renderAdminMemories();
+  renderAdminContentLists();
   document.getElementById("admin-email-badge").textContent = currentUser?.email || "Admin";
 }
 
@@ -773,18 +878,33 @@ const wheel = createLuckyWheel({
 });
 
 /* ==================== DATA SYNC ==================== */
+async function reloadTracks() {
+  try {
+    const tData = await fetchTracks();
+    tracks = tData;
+    audio.setPlaylist(tracks, { defaultTrack: profile.default_track || "nammobinhan" });
+    if (isAdminUser(currentUser)) renderAdminTracks();
+  } catch {
+    // Fallback gracefully if tracks table hasn't been created yet
+    if (!tracks.length) {
+      tracks = [{ id: "legacy", title: profile.audio_title || "ptalove", url: profile.audio_url || "assets/ptalove.m4a" }];
+      audio.setPlaylist(tracks, { defaultTrack: profile.default_track || "nammobinhan" });
+    }
+  }
+}
+
 async function loadOnlineData() {
   try {
-    const [pData, mData, wData, sData] = await Promise.allSettled([
+    const [pData, mData, wData, sData, gData] = await Promise.allSettled([
       fetchProfile(),
       fetchMemories(),
       fetchWishes(50),
       fetchRecentSpins(20),
+      fetchGameScores(20),
     ]);
     let anyOk = false;
     if (pData.status === "fulfilled" && pData.value) {
       profile = { ...DEFAULT_PROFILE, ...pData.value };
-      applyProfile();
       anyOk = true;
     }
     if (mData.status === "fulfilled" && mData.value.length) {
@@ -802,6 +922,11 @@ async function loadOnlineData() {
       renderSpins();
       anyOk = true;
     }
+    if (gData.status === "fulfilled") {
+      gameScores = gData.value;
+    }
+    await reloadTracks();
+    applyProfile();
     setOnlineIndicator(anyOk);
   } catch {
     setOnlineIndicator(false);
@@ -1093,42 +1218,213 @@ function bindEvents() {
     document.documentElement.style.setProperty("--bg-blur", `${e.target.value}px`);
   });
 
-  // Admin Audio Picker & Preview
-  document.getElementById("btn-preview-track").addEventListener("click", () => {
-    const selected = document.getElementById("f-default-track").value;
-    audio.previewTrack(selected);
+  // Admin Tabs Switcher
+  document.querySelectorAll(".admin-tab-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const target = btn.dataset.adminTab;
+      document.querySelectorAll(".admin-tab-btn").forEach((b) => b.classList.toggle("is-active", b === btn));
+      document.querySelectorAll(".admin-pane").forEach((p) => p.classList.toggle("is-active", p.dataset.adminPane === target));
+      if (target === "content") renderAdminContentLists();
+      if (target === "music") renderAdminTracks();
+    });
   });
-  document.getElementById("btn-pick-audio").addEventListener("click", () => {
-    document.getElementById("f-audio-file").value = "";
-    document.getElementById("f-audio-file").click();
-  });
-  document.getElementById("btn-reset-audio").addEventListener("click", () => {
-    draftAudioFile = null;
-    draftAudioUrl = "";
-    document.getElementById("f-audio-url").value = "";
-    document.getElementById("f-audio-title").value = "ptalove";
-    document.getElementById("f-audio-status").textContent = "Nhạc gốc: ptalove (assets/ptalove.m4a)";
-    showToast("Đã chọn lại nhạc gốc ptalove");
-  });
-  document.getElementById("f-audio-url").addEventListener("input", (e) => {
-    const val = e.target.value.trim();
-    if (/^https?:\/\//i.test(val)) {
-      draftAudioUrl = val;
-      draftAudioFile = null;
-      document.getElementById("f-audio-status").textContent = `URL: ${val}`;
+
+  // Admin Visualizer Style (live preview + immediate save)
+  document.getElementById("f-visualizer-style").addEventListener("change", async (e) => {
+    const style = e.target.value;
+    audio.setVisualizerStyle(style);
+    profile.visualizer_style = style;
+    if (isAdminUser(currentUser)) {
+      try {
+        await updateProfile({ visualizer_style: style });
+        showToast("Đã đổi kiểu sóng nhạc!");
+      } catch {
+        showToast("Đã xem thử (bấm Lưu hoặc chạy SQL để lưu)");
+      }
     }
   });
-  document.getElementById("f-audio-file").addEventListener("change", (e) => {
+
+  // Admin Add Track (URL or File Upload) -> persists in public.tracks
+  document.getElementById("btn-pick-new-audio").addEventListener("click", () => {
+    document.getElementById("f-new-audio-file").value = "";
+    document.getElementById("f-new-audio-file").click();
+  });
+  document.getElementById("f-new-audio-file").addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
     if (file.size > 25 * 1024 * 1024) { showToast("File nhạc tối đa 25 MB"); return; }
-    draftAudioFile = file;
-    const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 60);
-    document.getElementById("f-audio-title").value = baseName || "Nhạc xuân";
-    document.getElementById("f-audio-url").value = "";
-    document.getElementById("f-default-track").value = "custom";
-    document.getElementById("f-audio-status").textContent = `Sẵn sàng tải lên: ${file.name}`;
-    showToast("Đã chọn file nhạc — bấm Lưu để tải lên");
+    draftNewAudioFile = file;
+    const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 80);
+    if (!document.getElementById("f-new-track-title").value.trim()) {
+      document.getElementById("f-new-track-title").value = baseName;
+    }
+    document.getElementById("f-new-track-url").value = "";
+    document.getElementById("f-new-audio-status").textContent = `Đã chọn: ${file.name}`;
+  });
+  document.getElementById("btn-add-track").addEventListener("click", async () => {
+    const addBtn = document.getElementById("btn-add-track");
+    const titleInput = document.getElementById("f-new-track-title");
+    const urlInput = document.getElementById("f-new-track-url");
+    let url = urlInput.value.trim();
+    const title = titleInput.value.trim() || (draftNewAudioFile ? draftNewAudioFile.name.replace(/\.[^.]+$/, "") : "Nhạc xuân");
+
+    if (!draftNewAudioFile && !/^https?:\/\//i.test(url)) {
+      showToast("Hãy dán link nhạc (https://...) hoặc chọn file!");
+      return;
+    }
+    addBtn.disabled = true;
+    addBtn.textContent = "Đang lưu...";
+    try {
+      if (draftNewAudioFile) {
+        url = await uploadMediaFile("audio", draftNewAudioFile);
+      }
+      const created = await createTrack({
+        title,
+        url,
+        sort_order: tracks.length + 1,
+      });
+      tracks.push(created);
+      draftNewAudioFile = null;
+      titleInput.value = "";
+      urlInput.value = "";
+      document.getElementById("f-new-audio-status").textContent = "Đã lưu vào danh sách nhạc!";
+      audio.setPlaylist(tracks, { defaultTrack: profile.default_track || "nammobinhan" });
+      renderAdminTracks();
+      showToast(`Đã thêm “${created.title}” vào list nhạc!`);
+    } catch {
+      showToast("Chưa lưu được — hãy chạy schema SQL bảng tracks trên Supabase");
+    } finally {
+      addBtn.disabled = false;
+      addBtn.textContent = "+ Lưu vào list nhạc";
+    }
+  });
+
+  // Admin Tracks List Actions (Play / Set Default / Rename / Delete)
+  document.getElementById("admin-tracks-list").addEventListener("click", async (e) => {
+    const playBtn = e.target.closest("[data-play-track]");
+    if (playBtn) {
+      audio.previewTrack(playBtn.dataset.playTrack);
+      return;
+    }
+    const defBtn = e.target.closest("[data-default-track]");
+    if (defBtn) {
+      const key = defBtn.dataset.defaultTrack;
+      try {
+        const saved = await updateProfile({ default_track: key });
+        profile = { ...DEFAULT_PROFILE, ...saved };
+        audio.previewTrack(key);
+        renderAdminTracks();
+        showToast("Đã đặt làm nhạc nền mặc định!");
+      } catch {
+        showToast("Không đặt được mặc định — kiểm tra SQL");
+      }
+      return;
+    }
+    const renBtn = e.target.closest("[data-rename-track]");
+    if (renBtn) {
+      const id = Number(renBtn.dataset.renameTrack);
+      const row = renBtn.closest(".admin-track-row");
+      const newTitle = row.querySelector(".trk-title").value.trim();
+      if (!newTitle) return;
+      try {
+        const updated = await updateTrack(id, { title: newTitle });
+        tracks = tracks.map((t) => (Number(t.id) === id ? updated : t));
+        audio.setPlaylist(tracks, { defaultTrack: profile.default_track || "nammobinhan" });
+        renderAdminTracks();
+        showToast("Đã đổi tên bài nhạc!");
+      } catch {
+        showToast("Không đổi được tên bài nhạc");
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-track]");
+    if (delBtn) {
+      const id = Number(delBtn.dataset.delTrack);
+      if (!confirm("Xóa bài nhạc này khỏi danh sách?")) return;
+      try {
+        await deleteTrack(id);
+        tracks = tracks.filter((t) => Number(t.id) !== id);
+        if (profile.default_track === `track:${id}`) {
+          await updateProfile({ default_track: "nammobinhan" });
+          profile.default_track = "nammobinhan";
+        }
+        audio.setPlaylist(tracks, { defaultTrack: profile.default_track || "nammobinhan" });
+        renderAdminTracks();
+        showToast("Đã xóa bài nhạc khỏi list!");
+      } catch {
+        showToast("Không xóa được bài nhạc");
+      }
+    }
+  });
+
+  // Admin Content Moderation Lists (Wishes / Spins / Scores)
+  document.getElementById("admin-wishes-list").addEventListener("click", async (e) => {
+    const pinBtn = e.target.closest("[data-adm-pin]");
+    if (pinBtn) {
+      const id = Number(pinBtn.dataset.admPin);
+      const next = pinBtn.dataset.pinned !== "1";
+      try {
+        const updated = await togglePinWish(id, next);
+        wishes = wishes.map((w) => (Number(w.id) === id ? updated : w));
+        renderWishes();
+        renderAdminContentLists();
+        showToast(next ? "Đã ghim lời chúc!" : "Đã bỏ ghim");
+      } catch {
+        showToast("Không cập nhật được ghim");
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-adm-del-wish]");
+    if (delBtn) {
+      const id = Number(delBtn.dataset.admDelWish);
+      try {
+        await deleteWish(id);
+        wishes = wishes.filter((w) => Number(w.id) !== id);
+        renderWishes();
+        renderAdminContentLists();
+        showToast("Đã xóa lời chúc");
+      } catch {
+        showToast("Không xóa được lời chúc");
+      }
+    }
+  });
+  document.getElementById("admin-spins-list").addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("[data-adm-del-spin]");
+    if (!delBtn) return;
+    const id = Number(delBtn.dataset.admDelSpin);
+    try {
+      await deleteSpin(id);
+      recentSpins = recentSpins.filter((s) => Number(s.id) !== id);
+      renderSpins();
+      renderAdminContentLists();
+      showToast("Đã xóa lượt quay");
+    } catch {
+      showToast("Không xóa được lượt quay");
+    }
+  });
+  document.getElementById("admin-scores-list").addEventListener("click", async (e) => {
+    const delBtn = e.target.closest("[data-adm-del-score]");
+    if (!delBtn) return;
+    const id = Number(delBtn.dataset.admDelScore);
+    try {
+      await deleteGameScore(id);
+      gameScores = gameScores.filter((s) => Number(s.id) !== id);
+      renderAdminContentLists();
+      showToast("Đã xóa điểm");
+    } catch {
+      showToast("Không xóa được điểm");
+    }
+  });
+  document.getElementById("btn-clear-scores").addEventListener("click", async () => {
+    if (!confirm("Xóa toàn bộ bảng điểm mini-game?")) return;
+    try {
+      await clearAllGameScores();
+      gameScores = [];
+      renderAdminContentLists();
+      showToast("Đã dọn sạch BXH mini-game!");
+    } catch {
+      showToast("Không xóa được bảng điểm");
+    }
   });
 
   // Admin QR & Clear Spins & Memories CRUD
@@ -1262,15 +1558,6 @@ function bindEvents() {
         nextBgUrl = await uploadMediaFile("backgrounds", draftBgFile);
       }
 
-      let nextAudioUrl = draftAudioUrl;
-      const typedAudioUrl = document.getElementById("f-audio-url").value.trim();
-      if (/^https?:\/\//i.test(typedAudioUrl)) nextAudioUrl = typedAudioUrl;
-      if (draftAudioFile) {
-        nextAudioUrl = await uploadMediaFile("audio", draftAudioFile);
-      }
-      const nextAudioTitle = document.getElementById("f-audio-title").value.trim() || "ptalove";
-      const nextDefaultTrack = document.getElementById("f-default-track").value || "custom";
-
       let nextQrUrl = draftQrUrl;
       const typedQrUrl = document.getElementById("f-qr-url").value.trim();
       if (/^https?:\/\//i.test(typedQrUrl)) nextQrUrl = typedQrUrl;
@@ -1292,9 +1579,7 @@ function bindEvents() {
         tiktok_url: document.getElementById("f-ig").value.trim() || DEFAULT_PROFILE.tiktok_url,
         avatar_url: nextAvatarUrl,
         bg_url: nextBgUrl,
-        audio_url: nextAudioUrl,
-        audio_title: nextAudioTitle,
-        default_track: nextDefaultTrack,
+        visualizer_style: document.getElementById("f-visualizer-style").value || "bars",
         qr_url: nextQrUrl,
         qr_note: document.getElementById("f-qr-note").value.trim(),
         spin_limit_daily: document.getElementById("f-spin-limit").checked,
@@ -1306,19 +1591,15 @@ function bindEvents() {
       profile = { ...DEFAULT_PROFILE, ...saved };
       draftAvatarFile = null;
       draftBgFile = null;
-      draftAudioFile = null;
-      draftAudioUrl = profile.audio_url || "";
       draftQrFile = null;
       draftQrUrl = profile.qr_url || "";
       applyProfile();
-      audio.setTrack(nextDefaultTrack, { fromUser: true, autoPlay: true });
-      document.getElementById("edit-modal").classList.add("hidden");
-      showToast("Đã lưu lên máy chủ!");
+      showToast("Đã lưu hồ sơ & cài đặt!");
     } catch {
       showToast("Không lưu được — kiểm tra quyền admin hoặc mạng");
     } finally {
       saveBtn.disabled = false;
-      saveBtn.textContent = "Lưu thay đổi";
+      saveBtn.textContent = "Lưu hồ sơ & cài đặt";
     }
   });
 
@@ -1329,10 +1610,10 @@ function bindEvents() {
       profile = { ...DEFAULT_PROFILE, ...saved };
       draftAvatarFile = null;
       draftBgFile = null;
-      draftAudioFile = null;
-      draftAudioUrl = "";
+      draftQrFile = null;
+      draftQrUrl = "";
       applyProfile();
-      audio.setTrack("custom", { fromUser: true, autoPlay: true });
+      audio.setTrack("nammobinhan", { fromUser: true, autoPlay: true });
       document.getElementById("edit-modal").classList.add("hidden");
       showToast("Đã khôi phục mặc định");
     } catch {
@@ -1466,6 +1747,9 @@ async function init() {
         recentSpins = recentSpins.slice(0, 20);
         renderSpins();
       }
+    },
+    onTrack: () => {
+      reloadTracks();
     },
   });
 }
