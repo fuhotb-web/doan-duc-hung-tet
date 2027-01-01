@@ -18,6 +18,7 @@ import {
   fetchWishes,
   submitWish,
   likeWish,
+  togglePinWish,
   deleteWish,
   fetchRecentSpins,
   clearAllSpins,
@@ -33,6 +34,43 @@ const VISITOR_NAME_KEY = "tet_visitor_name_v1";
 const LIKED_WISHES_KEY = "tet_liked_wishes_v1";
 const SPIN_DAY_KEY = "tet_last_spin_day_v1";
 const VISIT_SESSION_KEY = "tet_visit_counted_v1";
+const MOOD_KEY = "tet_ambient_mood_v1";
+
+const BAD_WORDS = ["dm", "dmm", "đm", "đmm", "vl", "vcl", "đéo", "cc", "clm", "địt", "lồn", "buồi", "cặc", "ngu"];
+function containsProfanity(text) {
+  const tokens = String(text || "")
+    .toLowerCase()
+    .replace(/[.,!?;:"'()\[\]{}\-_/+*#@]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  return tokens.some((tok) => BAD_WORDS.includes(tok));
+}
+
+function sortWishesList() {
+  wishes.sort((a, b) => {
+    const pinDiff = Number(Boolean(b.is_pinned)) - Number(Boolean(a.is_pinned));
+    if (pinDiff !== 0) return pinDiff;
+    return new Date(b.created_at).getTime() - new Date(a.created_at).getTime();
+  });
+}
+
+let moodMode = "auto"; // auto | eve | day
+try { moodMode = localStorage.getItem(MOOD_KEY) || "auto"; } catch {}
+
+function applyAmbientMood() {
+  document.body.classList.remove("mood-day", "mood-eve");
+  const hr = new Date().getHours();
+  if (moodMode === "eve") {
+    document.body.classList.add("mood-eve");
+  } else if (moodMode === "day") {
+    document.body.classList.add("mood-day");
+  } else {
+    if (hr >= 6 && hr < 17) document.body.classList.add("mood-day");
+    else if (hr >= 20 || hr < 5) document.body.classList.add("mood-eve");
+  }
+  const btn = document.getElementById("btn-mood");
+  if (btn) btn.classList.toggle("active", moodMode === "eve");
+}
 
 let profile = { ...DEFAULT_PROFILE };
 let memories = [...DEFAULT_MEMORIES];
@@ -350,20 +388,24 @@ function renderWishes() {
     return;
   }
   const admin = isAdminUser(currentUser);
+  sortWishesList();
   container.innerHTML = wishes.map((w) => {
     const liked = likedWishIds.has(Number(w.id));
+    const pinned = Boolean(w.is_pinned);
     return `
-      <div class="wish-item" data-wish-id="${Number(w.id)}">
+      <div class="wish-item ${pinned ? "is-pinned" : ""}" data-wish-id="${Number(w.id)}">
         <div class="flex items-start justify-between gap-2">
           <div class="min-w-0">
+            ${pinned ? `<span class="pin-badge">📌 Ghim</span>` : ""}
             <span class="text-xs font-bold text-amber-200">${escapeHtml(w.sender_name)}</span>
             <span class="text-[10px] text-amber-100/45 ml-1.5">${escapeHtml(formatRelativeTime(w.created_at))}</span>
           </div>
-          <div class="flex items-center gap-1.5 shrink-0">
+          <div class="flex items-center gap-1 shrink-0">
             <button type="button" class="wish-like-btn ${liked ? "liked" : ""}" data-like-id="${Number(w.id)}" title="Thả tim lời chúc">
               <span>${liked ? "♥" : "♡"}</span>
               <span class="like-num">${Number(w.likes) || 0}</span>
             </button>
+            ${admin ? `<button type="button" class="px-1.5 py-0.5 rounded text-[10px] text-amber-200/90 hover:bg-amber-400/20" data-pin-wish="${Number(w.id)}" data-pinned="${pinned ? "1" : "0"}">${pinned ? "Bỏ ghim" : "Ghim"}</button>` : ""}
             ${admin ? `<button type="button" class="px-1.5 py-0.5 rounded text-[10px] text-rose-300/80 hover:bg-rose-500/20" data-del-wish="${Number(w.id)}" title="Xóa lời chúc">Xóa</button>` : ""}
           </div>
         </div>
@@ -667,6 +709,22 @@ function bindEvents() {
     document.getElementById("btn-fx").classList.toggle("active", on);
     showToast(on ? "Đã bật hiệu ứng nền" : "Đã tắt hiệu ứng nền");
   });
+  document.getElementById("btn-special-fw").addEventListener("click", () => {
+    audio.ensureAudioCtx();
+    audio.playUiSfx("boom");
+    effects.launchSpecialSalvo();
+    showToast("♥ Pháo hoa trái tim & hoa mai!");
+  });
+  document.getElementById("btn-mood").addEventListener("click", () => {
+    moodMode = moodMode === "auto" ? "eve" : moodMode === "eve" ? "day" : "auto";
+    try { localStorage.setItem(MOOD_KEY, moodMode); } catch {}
+    applyAmbientMood();
+    showToast(
+      moodMode === "eve" ? "Chế độ: Đêm giao thừa" :
+      moodMode === "day" ? "Chế độ: Nắng xuân dịu" :
+      "Chế độ: Tự động theo giờ"
+    );
+  });
   document.getElementById("btn-edit").addEventListener("click", openSettings);
 
   document.querySelectorAll("[data-close]").forEach((btn) => {
@@ -698,6 +756,10 @@ function bindEvents() {
     const sender = document.getElementById("wish-sender").value.trim();
     const msg = document.getElementById("wish-message").value.trim();
     if (!sender || !msg) { showToast("Vui lòng nhập tên và lời chúc"); return; }
+    if (containsProfanity(sender) || containsProfanity(msg)) {
+      showToast("Hãy dùng lời chúc lịch sự, ấm áp đầu năm nhé!");
+      return;
+    }
     const btn = document.getElementById("btn-submit-wish");
     btn.disabled = true;
     btn.textContent = "Đang gửi...";
@@ -708,10 +770,11 @@ function bindEvents() {
         wishes.unshift(created);
       }
       renderWishes();
+      effects.launchWishLantern(created.sender_name);
       document.getElementById("wish-message").value = "";
       audio.ensureAudioCtx();
       audio.playUiSfx("lixi");
-      showToast("Đã gửi lời chúc năm mới!");
+      showToast("Đã thả đèn trời lời chúc năm mới!");
     } catch {
       showToast("Không gửi được lời chúc, thử lại nhé");
     } finally {
@@ -737,6 +800,21 @@ function bindEvents() {
         renderWishes();
       } catch {
         showToast("Không thả tim được lúc này");
+      }
+      return;
+    }
+
+    const pinBtn = e.target.closest("[data-pin-wish]");
+    if (pinBtn && isAdminUser(currentUser)) {
+      const id = Number(pinBtn.dataset.pinWish);
+      const nextPinned = pinBtn.dataset.pinned !== "1";
+      try {
+        const updated = await togglePinWish(id, nextPinned);
+        wishes = wishes.map((w) => (Number(w.id) === id ? updated : w));
+        renderWishes();
+        showToast(nextPinned ? "Đã ghim lời chúc lên đầu!" : "Đã bỏ ghim lời chúc");
+      } catch {
+        showToast("Không cập nhật được trạng thái ghim");
       }
       return;
     }
@@ -1139,6 +1217,7 @@ function bindEvents() {
 /* ==================== BOOTSTRAP ==================== */
 async function init() {
   applyProfile();
+  applyAmbientMood();
   renderMemories();
   renderWishes();
   renderSpins();
@@ -1220,6 +1299,7 @@ async function init() {
       if (!wishes.some((x) => x.id === w.id)) {
         wishes.unshift(w);
         renderWishes();
+        effects.launchWishLantern(w.sender_name);
       }
     },
     onSpin: (s) => {
