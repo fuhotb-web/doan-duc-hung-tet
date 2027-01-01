@@ -47,8 +47,9 @@ export async function fetchMemories() {
 export async function fetchWishes(limit = 50) {
   const { data, error } = await supabase
     .from("wishes")
-    .select("id, sender_name, message, likes, created_at")
+    .select("id, sender_name, message, likes, is_pinned, created_at")
     .eq("is_hidden", false)
+    .order("is_pinned", { ascending: false })
     .order("created_at", { ascending: false })
     .limit(limit);
   if (error) throw error;
@@ -59,7 +60,18 @@ export async function submitWish(senderName, message) {
   const { data, error } = await supabase
     .from("wishes")
     .insert({ sender_name: senderName, message })
-    .select("id, sender_name, message, likes, created_at")
+    .select("id, sender_name, message, likes, is_pinned, created_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function togglePinWish(wishId, isPinned) {
+  const { data, error } = await supabase
+    .from("wishes")
+    .update({ is_pinned: Boolean(isPinned) })
+    .eq("id", wishId)
+    .select("id, sender_name, message, likes, is_pinned, created_at")
     .single();
   if (error) throw error;
   return data;
