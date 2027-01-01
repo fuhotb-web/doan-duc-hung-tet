@@ -491,28 +491,18 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     syncAudioUI();
   }
 
-  function bindAutoplayUnlock() {
+  function bindAutoplayUnlock(onBlocked) {
+    if (onBlocked) onBlocked();
     if (unlockBound) return;
     unlockBound = true;
-    const events = ["pointerdown", "touchstart", "click", "keydown", "wheel"];
+    const events = ["pointerdown", "touchstart", "click", "keydown"];
     const unlock = () => {
       if (userPausedAudio || audioOn) {
         events.forEach((ev) => window.removeEventListener(ev, unlock, true));
         unlockBound = false;
         return;
       }
-      if (currentTrack === "custom") {
-        customAudioEl.volume = musicVol;
-        ensureAudioCtx();
-        customAudioEl.play().then(() => {
-          audioOn = true;
-          syncAudioUI();
-        }).catch(() => {});
-      } else {
-        audioOn = true;
-        startMusicEngine();
-        syncAudioUI();
-      }
+      unlockAndPlay();
       if (audioOn) {
         events.forEach((ev) => window.removeEventListener(ev, unlock, true));
         unlockBound = false;
@@ -521,8 +511,28 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     events.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
   }
 
-  function tryAutoplay() {
-    if (userPausedAudio || audioOn) return;
+  function unlockAndPlay() {
+    userPausedAudio = false;
+    if (currentTrack === "custom") {
+      customAudioEl.volume = musicVol;
+      ensureAudioCtx();
+      customAudioEl.play().then(() => {
+        audioOn = true;
+        syncAudioUI();
+      }).catch(() => {});
+    } else {
+      audioOn = true;
+      startMusicEngine();
+      syncAudioUI();
+    }
+  }
+
+  function tryAutoplay({ onStarted, onBlocked } = {}) {
+    if (userPausedAudio) return;
+    if (audioOn) {
+      if (onStarted) onStarted();
+      return;
+    }
     if (currentTrack === "custom") {
       customAudioEl.volume = musicVol;
       const p = customAudioEl.play();
@@ -530,11 +540,12 @@ export function createAudioEngine({ showToast, pulseBranches }) {
         p.then(() => {
           audioOn = true;
           syncAudioUI();
+          if (onStarted) onStarted();
         }).catch(() => {
-          bindAutoplayUnlock();
+          bindAutoplayUnlock(onBlocked);
         });
       } else {
-        bindAutoplayUnlock();
+        bindAutoplayUnlock(onBlocked);
       }
     } else {
       ensureAudioCtx();
@@ -542,8 +553,9 @@ export function createAudioEngine({ showToast, pulseBranches }) {
         audioOn = true;
         startMusicEngine();
         syncAudioUI();
+        if (onStarted) onStarted();
       } else {
-        bindAutoplayUnlock();
+        bindAutoplayUnlock(onBlocked);
       }
     }
   }
@@ -670,6 +682,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
   return {
     bindUI,
     tryAutoplay,
+    unlockAndPlay,
     ensureAudioCtx,
     playUiSfx,
     setTrack,
