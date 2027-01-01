@@ -21,7 +21,8 @@ create table if not exists public.profiles (
   bg_url text not null default '',
   audio_url text not null default '',
   audio_title text not null default 'ptalove' check (char_length(audio_title) between 1 and 60),
-  default_track text not null default 'custom' check (default_track in ('custom', 'nammobinhan', 'tetbinhan', 'xuanremix', 'giaothuaremix', 'zither', 'lofi', 'flute')),
+  default_track text not null default 'nammobinhan',
+  visualizer_style text not null default 'bars' check (visualizer_style in ('bars', 'mirror', 'wave', 'dots', 'pulse')),
   qr_url text not null default '',
   qr_note text not null default '' check (char_length(qr_note) <= 160),
   spin_limit_daily boolean not null default false,
@@ -416,3 +417,45 @@ create policy "game_scores_delete_admin"
 revoke all on public.game_scores from anon, authenticated;
 grant select, insert on public.game_scores to anon, authenticated;
 grant delete on public.game_scores to authenticated;
+
+-- 8. Persistent music playlist (admin uploaded/linked tracks)
+create table if not exists public.tracks (
+  id bigint generated always as identity primary key,
+  title text not null check (char_length(trim(title)) between 1 and 80),
+  url text not null check (char_length(trim(url)) between 1 and 600),
+  sort_order smallint not null default 1,
+  created_at timestamptz not null default now()
+);
+
+create index if not exists idx_tracks_sort on public.tracks (sort_order asc, id asc);
+
+alter table public.tracks enable row level security;
+
+drop policy if exists "tracks_select_public" on public.tracks;
+create policy "tracks_select_public"
+  on public.tracks for select
+  to anon, authenticated
+  using (true);
+
+drop policy if exists "tracks_insert_admin" on public.tracks;
+create policy "tracks_insert_admin"
+  on public.tracks for insert
+  to authenticated
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+
+drop policy if exists "tracks_update_admin" on public.tracks;
+create policy "tracks_update_admin"
+  on public.tracks for update
+  to authenticated
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin')
+  with check (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+
+drop policy if exists "tracks_delete_admin" on public.tracks;
+create policy "tracks_delete_admin"
+  on public.tracks for delete
+  to authenticated
+  using (((select auth.jwt()) -> 'app_metadata' ->> 'role') = 'admin');
+
+revoke all on public.tracks from anon, authenticated;
+grant select on public.tracks to anon, authenticated;
+grant insert, update, delete on public.tracks to authenticated;
