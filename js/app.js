@@ -92,6 +92,10 @@ function showToast(msg) {
 /* ==================== RENDERING ==================== */
 function applyProfile() {
   document.getElementById("ui-name").textContent = profile.name || DEFAULT_PROFILE.name;
+  const splashName = document.getElementById("splash-name");
+  if (splashName) splashName.textContent = profile.name || DEFAULT_PROFILE.name;
+  const splashYear = document.getElementById("splash-year");
+  if (splashYear) splashYear.textContent = profile.year_label || DEFAULT_PROFILE.year_label;
   document.getElementById("ui-handle").textContent = profile.handle || DEFAULT_PROFILE.handle;
   document.getElementById("ui-bio").textContent = profile.bio || DEFAULT_PROFILE.bio;
   document.getElementById("ui-year-label").textContent = profile.year_label || DEFAULT_PROFILE.year_label;
@@ -839,9 +843,41 @@ async function init() {
     renderWishes();
   });
 
-  audio.tryAutoplay();
+  const splash = document.getElementById("welcome-splash");
+  let splashDismissed = false;
+  function hideSplash() {
+    if (splashDismissed || !splash) return;
+    splashDismissed = true;
+    splash.classList.add("is-hidden");
+  }
+  function showSplash() {
+    if (splashDismissed || !splash) return;
+    splash.classList.remove("is-hidden");
+  }
+  function enterWithMusic() {
+    hideSplash();
+    audio.unlockAndPlay();
+    audio.playUiSfx("boom");
+    effects.launchRocket(window.innerWidth * 0.28, window.innerHeight * 0.22);
+    effects.launchRocket(window.innerWidth * 0.72, window.innerHeight * 0.2);
+    setTimeout(() => effects.launchRocket(window.innerWidth * 0.5, window.innerHeight * 0.16), 240);
+  }
+  if (splash) {
+    splash.addEventListener("click", enterWithMusic);
+    splash.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" || e.key === " ") enterWithMusic();
+    });
+  }
+
+  audio.tryAutoplay({
+    onStarted: hideSplash,
+    onBlocked: showSplash,
+  });
   await loadOnlineData();
-  audio.tryAutoplay();
+  audio.tryAutoplay({
+    onStarted: hideSplash,
+    onBlocked: showSplash,
+  });
 
   subscribeRealtime({
     onWish: (w) => {
