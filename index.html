@@ -7,15 +7,23 @@
   <meta name="theme-color" content="#5c0b12" />
   <meta name="description" content="Trang profile cá nhân phiên bản Tết Nguyên Đán của ĐOÀN ĐỨC HÙNG — nền pháo hoa sống động, vòng quay lì xì, sổ lời chúc trực tuyến và đồng hồ 24h toàn màn hình." />
   <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://fuhotb-web.github.io/doan-duc-hung-tet/" />
   <meta property="og:title" content="ĐOÀN ĐỨC HÙNG — Xuân Đinh Mùi 2027" />
-  <meta property="og:description" content="Góc nhỏ ấm áp ngày đầu năm với nền pháo hoa, đèn lồng, hoa mai đào, lì xì trực tuyến và sổ lời chúc." />
+  <meta property="og:description" content="Góc nhỏ ấm áp ngày đầu năm với nền pháo hoa, đèn lồng, bốc quẻ, lì xì trực tuyến và sổ lời chúc." />
+  <meta property="og:image" content="https://fuhotb-web.github.io/doan-duc-hung-tet/assets/og-preview.jpg" />
+  <meta property="og:image:width" content="1200" />
+  <meta property="og:image:height" content="630" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="ĐOÀN ĐỨC HÙNG — Xuân Đinh Mùi 2027" />
+  <meta name="twitter:description" content="Pháo hoa · Vòng quay lì xì · Bốc quẻ · Sổ lời chúc trực tuyến." />
+  <meta name="twitter:image" content="https://fuhotb-web.github.io/doan-duc-hung-tet/assets/og-preview.jpg" />
   <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='16' fill='%237f1d1d'/%3E%3Ccircle cx='32' cy='32' r='11' fill='%23fde047'/%3E%3Ccircle cx='32' cy='16' r='9' fill='%23facc15'/%3E%3Ccircle cx='32' cy='48' r='9' fill='%23facc15'/%3E%3Ccircle cx='16' cy='32' r='9' fill='%23facc15'/%3E%3Ccircle cx='48' cy='32' r='9' fill='%23facc15'/%3E%3Ccircle cx='21' cy='21' r='7' fill='%23fde047'/%3E%3Ccircle cx='43' cy='21' r='7' fill='%23fde047'/%3E%3Ccircle cx='21' cy='43' r='7' fill='%23fde047'/%3E%3Ccircle cx='43' cy='43' r='7' fill='%23fde047'/%3E%3Ccircle cx='32' cy='32' r='5' fill='%23b45309'/%3E%3C/svg%3E" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Caveat:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/main.css?v=5" />
+  <link rel="stylesheet" href="styles/main.css?v=6" />
 </head>
 <body>
   <div id="photo-bg"></div>
@@ -158,15 +166,30 @@
             <p id="ui-bio" class="text-[12.5px] leading-relaxed text-[#fffaf0]/92 px-1">
               Xin chào, mình là ĐOÀN ĐỨC HÙNG tại TP. Hồ Chí Minh. Góc nhỏ lưu lại không khí đầu năm ấm áp và kết nối cùng mọi người.
             </p>
-            <div class="flex items-center justify-center gap-2 mt-3 flex-wrap">
+            <div class="flex items-center justify-center gap-2 mt-2.5 flex-wrap">
               <span id="ui-tag-location" class="meta-tag"><i class="dot"></i>TP. Hồ Chí Minh</span>
               <span id="ui-tag-mood" class="meta-tag"><i class="dot" style="background:#fda4af;"></i>Sức Khỏe &amp; Bình An</span>
             </div>
-            <button type="button" id="btn-open-wishes" class="wish-cta-btn">
-              <i data-lucide="message-square-heart" class="w-3.5 h-3.5"></i>
-              <span>Sổ lời chúc đầu năm</span>
-              <span id="wish-count-badge" class="wish-count-badge">0</span>
-            </button>
+            <div id="tet-countdown" class="countdown-strip" title="Đếm ngược đến Mùng 1 Tết Đinh Mùi (06/02/2027)">
+              <span>⏳</span>
+              <span id="cd-text">Đang tính giao thừa...</span>
+            </div>
+            <div class="cta-row">
+              <button type="button" id="btn-open-wishes" class="wish-cta-btn">
+                <i data-lucide="message-square-heart" class="w-3.5 h-3.5"></i>
+                <span>Sổ lời chúc</span>
+                <span id="wish-count-badge" class="wish-count-badge">0</span>
+              </button>
+              <button type="button" id="btn-open-fortune" class="wish-cta-btn">
+                <i data-lucide="wand-sparkles" class="w-3.5 h-3.5"></i>
+                <span>Bốc quẻ</span>
+              </button>
+            </div>
+            <div class="stats-row">
+              <span id="stat-visits">👁 0 lượt ghé</span>
+              <span>·</span>
+              <span id="stat-jackpot">🏆 Chưa ai trúng 100k</span>
+            </div>
           </div>
         </div>
 
@@ -199,11 +222,15 @@
             <div id="wish-result" class="wheel-result-pill">
               Chạm <span class="text-amber-300 font-bold">QUAY</span> để nhận lộc 5k – 100k
             </div>
-            <div class="wheel-meta-row">
-              <input id="spin-visitor-name" type="text" maxlength="40" class="tet-input" style="width:148px;padding:4px 10px;font-size:11px;border-radius:999px;" placeholder="Tên của bạn..." />
+            <div class="wheel-meta-row flex-wrap">
+              <input id="spin-visitor-name" type="text" maxlength="40" class="tet-input" style="width:136px;padding:4px 10px;font-size:11px;border-radius:999px;" placeholder="Tên của bạn..." />
               <button type="button" id="btn-open-spins" class="wheel-history-btn">
                 <i data-lucide="trophy" class="w-3 h-3"></i>
-                <span>Lịch sử lộc</span>
+                <span>Lịch sử</span>
+              </button>
+              <button type="button" id="btn-open-qr" class="wheel-history-btn hidden">
+                <i data-lucide="qr-code" class="w-3 h-3"></i>
+                <span>QR Lì xì</span>
               </button>
             </div>
           </div>
@@ -313,6 +340,56 @@
           <span>Hiệu ứng (pháo hoa, lì xì, tab)</span><span id="lbl-sfx-vol">55%</span>
         </div>
         <input id="rng-sfx" type="range" min="0" max="100" value="55" class="tet-range" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Fortune Slip Modal (Bốc quẻ đầu năm) -->
+  <div id="fortune-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width: 360px;">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-amber-400/20">
+        <div>
+          <h2 class="text-sm font-bold text-amber-200">Bốc quẻ đầu năm 2027</h2>
+          <p class="text-[10.5px] text-amber-100/65">Gieo quẻ Đinh Mùi · Tải ảnh thiệp chia sẻ</p>
+        </div>
+        <button type="button" data-close="fortune-modal" class="p-1.5 rounded-full hover:bg-white/10 text-amber-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-3">
+        <input id="fortune-visitor-name" type="text" maxlength="40" class="tet-input" placeholder="Nhập tên của bạn (để in lên thiệp)..." />
+        <div id="fortune-display" class="fortune-card">
+          <span id="fortune-badge" class="fortune-badge">Đại Cát · Quẻ 01</span>
+          <p id="fortune-topic" class="text-[11px] uppercase tracking-[0.2em] text-amber-200/85 mt-2">Tài Lộc</p>
+          <p id="fortune-verse" class="font-hand text-[24px] leading-snug text-amber-100 mt-2 whitespace-pre-line">Chạm "Gieo quẻ" để nhận lời chúc xuân của riêng bạn!</p>
+          <div class="ornament-divider"><span class="line"></span><span class="gem"></span><span class="line"></span></div>
+          <p id="fortune-advice" class="text-[12px] leading-relaxed text-[#fffaf0]/88">Chúc bạn một năm Đinh Mùi 2027 bình an, thuận lợi và tràn đầy năng lượng.</p>
+        </div>
+        <div class="flex gap-2">
+          <button type="button" id="btn-draw-fortune" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-300 to-amber-500 text-[#3b070c]">Gieo quẻ mới</button>
+          <button type="button" id="btn-download-fortune" class="px-3.5 py-2.5 rounded-xl text-xs font-semibold border border-amber-300/45 text-amber-100 hover:bg-amber-400/15">Tải thiệp PNG</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- QR Lì xì Modal -->
+  <div id="qr-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width: 340px;">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-amber-400/20">
+        <div>
+          <h2 class="text-sm font-bold text-amber-200">QR Lì xì / Nhận lộc</h2>
+          <p class="text-[10.5px] text-amber-100/65">Quét mã ngân hàng hoặc MoMo</p>
+        </div>
+        <button type="button" data-close="qr-modal" class="p-1.5 rounded-full hover:bg-white/10 text-amber-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 flex flex-col items-center text-center gap-3">
+        <div class="p-2 bg-white rounded-2xl shadow-lg">
+          <img id="ui-qr-img" src="" alt="Mã QR Lì xì" class="w-56 h-56 object-contain rounded-xl block" />
+        </div>
+        <p id="ui-qr-note" class="text-xs text-amber-100/90 leading-relaxed whitespace-pre-line"></p>
       </div>
     </div>
   </div>
@@ -519,6 +596,37 @@
           <button type="button" id="btn-reset" class="px-3 py-2.5 rounded-xl text-xs font-semibold border border-amber-400/30 text-amber-200">Mặc định</button>
           <button type="submit" id="btn-save-profile" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-300 to-amber-500 text-[#3b070c]">Lưu thay đổi</button>
         </div>
+
+        <!-- Admin QR & Spin Rules -->
+        <div class="p-2.5 rounded-2xl bg-black/25 border border-amber-400/20 space-y-2 mt-2">
+          <p class="text-[10.5px] font-semibold text-amber-200/90">QR Lì xì &amp; Giới hạn quay</p>
+          <div class="flex items-center justify-between gap-2">
+            <span id="f-qr-status" class="text-[10px] text-amber-100/70 truncate">Chưa gắn mã QR</span>
+            <div class="flex gap-1.5 shrink-0">
+              <button type="button" id="btn-pick-qr" class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-amber-300/90 text-[#3b070c]">Tải ảnh QR</button>
+              <button type="button" id="btn-reset-qr" class="px-2 py-1 rounded-lg text-[10.5px] border border-amber-300/35 text-amber-200">Xóa</button>
+            </div>
+            <input id="f-qr-file" type="file" accept="image/*" class="hidden" />
+          </div>
+          <input id="f-qr-url" type="url" class="tet-input" style="padding:5px 8px;font-size:11px;" placeholder="Hoặc dán URL ảnh QR (VietQR / MoMo)..." />
+          <textarea id="f-qr-note" rows="2" maxlength="160" class="tet-input resize-none" style="padding:5px 8px;font-size:11px;" placeholder="Ghi chú STK / tên ngân hàng / lời nhắn..."></textarea>
+          <div class="flex items-center justify-between gap-2 pt-1">
+            <label class="flex items-center gap-2 text-[11px] text-amber-100/90 cursor-pointer">
+              <input id="f-spin-limit" type="checkbox" class="accent-amber-400" />
+              <span>Giới hạn 1 lượt quay / ngày</span>
+            </label>
+            <button type="button" id="btn-clear-spins" class="px-2 py-1 rounded-lg text-[10px] font-semibold text-rose-200 border border-rose-300/35 hover:bg-rose-500/20">Dọn lịch sử quay</button>
+          </div>
+        </div>
+
+        <!-- Admin Memories Editor -->
+        <div class="p-2.5 rounded-2xl bg-black/25 border border-amber-400/20 space-y-2 mt-2">
+          <div class="flex items-center justify-between">
+            <p class="text-[10.5px] font-semibold text-amber-200/90">Quản lý tab Kỷ niệm</p>
+            <button type="button" id="btn-add-memory" class="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-300/90 text-[#3b070c]">+ Thêm mốc</button>
+          </div>
+          <div id="admin-memories-list" class="space-y-2"></div>
+        </div>
       </form>
     </div>
   </div>
@@ -537,6 +645,6 @@
     </span>
   </div>
 
-  <script type="module" src="js/app.js?v=5"></script>
+  <script type="module" src="js/app.js?v=6"></script>
 </body>
 </html>
