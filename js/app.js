@@ -1,15 +1,27 @@
-import { DEFAULT_AVATAR_URL, DEFAULT_BG_URL, DEFAULT_PROFILE, DEFAULT_MEMORIES } from "./config.js";
+import {
+  DEFAULT_AVATAR_URL,
+  DEFAULT_BG_URL,
+  DEFAULT_PROFILE,
+  DEFAULT_MEMORIES,
+  TET_2027_ISO,
+  FORTUNES,
+} from "./config.js";
 import {
   supabase,
   isAdminUser,
   fetchProfile,
   updateProfile,
   fetchMemories,
+  createMemory,
+  updateMemory,
+  deleteMemory,
   fetchWishes,
   submitWish,
   likeWish,
   deleteWish,
   fetchRecentSpins,
+  clearAllSpins,
+  incrementVisit,
   uploadMediaFile,
   subscribeRealtime,
 } from "./supabase-client.js";
@@ -19,6 +31,8 @@ import { createLuckyWheel } from "./wheel.js";
 
 const VISITOR_NAME_KEY = "tet_visitor_name_v1";
 const LIKED_WISHES_KEY = "tet_liked_wishes_v1";
+const SPIN_DAY_KEY = "tet_last_spin_day_v1";
+const VISIT_SESSION_KEY = "tet_visit_counted_v1";
 
 let profile = { ...DEFAULT_PROFILE };
 let memories = [...DEFAULT_MEMORIES];
@@ -27,11 +41,15 @@ let recentSpins = [];
 let currentTab = 0;
 let clockOpen = false;
 let currentUser = null;
+let currentFortune = FORTUNES[0];
+let tetCelebrated = false;
 let draftAvatarUrl = "";
 let draftAvatarFile = null;
 let draftBgFile = null;
 let draftAudioFile = null;
 let draftAudioUrl = "";
+let draftQrFile = null;
+let draftQrUrl = "";
 
 let likedWishIds = new Set();
 try {
@@ -128,8 +146,174 @@ function applyProfile() {
     audioTitle: profile.audio_title || "ptalove",
     defaultTrack: profile.default_track || "custom",
   });
+
+  // QR button visibility
+  const qrBtn = document.getElementById("btn-open-qr");
+  const hasQr = Boolean(profile.qr_url);
+  if (qrBtn) qrBtn.classList.toggle("hidden", !hasQr);
+  const qrImg = document.getElementById("ui-qr-img");
+  if (qrImg) qrImg.src = profile.qr_url || "";
+  const qrNote = document.getElementById("ui-qr-note");
+  if (qrNote) qrNote.textContent = profile.qr_note || "";
+
+  renderStats();
   updateClock();
   syncBrowserTitle();
+}
+
+function renderStats() {
+  const visitEl = document.getElementById("stat-visits");
+  if (visitEl) {
+    const count = Number(profile.visit_count) || 0;
+    visitEl.textContent = `👁 ${count.toLocaleString("vi-VN")} lượt ghé`;
+  }
+  const jpEl = document.getElementById("stat-jackpot");
+  if (jpEl) {
+    const winner = recentSpins.find((s) => s.prize_label === "100k");
+    jpEl.textContent = winner
+      ? `🏆 Đại lộc 100k: ${winner.visitor_name}`
+      : "🏆 Chưa ai trúng 100k";
+  }
+}
+
+function updateCountdown() {
+  const el = document.getElementById("cd-text");
+  if (!el) return;
+  const target = new Date(TET_2027_ISO).getTime();
+  const diff = target - Date.now();
+  if (diff <= 0) {
+    el.textContent = "Chúc Mừng Năm Mới Đinh Mùi 2027!";
+    if (!tetCelebrated) {
+      tetCelebrated = true;
+      effects.launchRocket(window.innerWidth * 0.2, window.innerHeight * 0.2);
+      effects.launchRocket(window.innerWidth * 0.5, window.innerHeight * 0.14);
+      effects.launchRocket(window.innerWidth * 0.8, window.innerHeight * 0.2);
+    }
+    return;
+  }
+  const days = Math.floor(diff / 86400000);
+  const hrs = Math.floor((diff % 86400000) / 3600000);
+  const mins = Math.floor((diff % 3600000) / 60000);
+  const secs = Math.floor((diff % 60000) / 1000);
+  el.textContent = `Tết Đinh Mùi còn ${days} ngày · ${pad2(hrs)}:${pad2(mins)}:${pad2(secs)}`;
+}
+
+function renderFortune(f) {
+  currentFortune = f;
+  document.getElementById("fortune-badge").textContent = `${f.grade} · Quẻ ${f.number}`;
+  document.getElementById("fortune-topic").textContent = f.topic;
+  document.getElementById("fortune-verse").textContent = f.verse;
+  document.getElementById("fortune-advice").textContent = f.advice;
+}
+
+function drawRandomFortune() {
+  const next = FORTUNES[Math.floor(Math.random() * FORTUNES.length)];
+  renderFortune(next);
+  audio.ensureAudioCtx();
+  audio.playUiSfx("lixi");
+  effects.spawnBurst(window.innerWidth * 0.5, window.innerHeight * 0.35, 32);
+}
+
+function downloadFortuneCard() {
+  const visitor = (document.getElementById("fortune-visitor-name").value || getSavedVisitorName() || "Bạn hiền").trim();
+  if (visitor && visitor !== "Bạn hiền") saveVisitorName(visitor);
+
+  const cv = document.createElement("canvas");
+  cv.width = 900;
+  cv.height = 1200;
+  const cx = cv.getContext("2d");
+
+  const bg = cx.createLinearGradient(0, 0, 0, 1200);
+  bg.addColorStop(0, "#7f1d1d");
+  bg.addColorStop(0.5, "#4c0519");
+  bg.addColorStop(1, "#2a0409");
+  cx.fillStyle = bg;
+  cx.fillRect(0, 0, 900, 1200);
+
+  cx.strokeStyle = "rgba(253, 224, 71, 0.78)";
+  cx.lineWidth = 6;
+  cx.strokeRect(36, 36, 828, 1128);
+  cx.strokeStyle = "rgba(253, 224, 71, 0.28)";
+  cx.lineWidth = 2;
+  cx.strokeRect(52, 52, 796, 1096);
+
+  cx.textAlign = "center";
+  cx.fillStyle = "#fde68a";
+  cx.font = "600 26px 'Be Vietnam Pro', sans-serif";
+  cx.fillText("XUÂN ĐINH MÙI · 2027", 450, 145);
+
+  cx.fillStyle = "#fffbeb";
+  cx.font = "700 48px 'Cormorant Garamond', Georgia, serif";
+  cx.fillText(`${currentFortune.grade} · Quẻ ${currentFortune.number}`, 450, 235);
+
+  cx.fillStyle = "#fcd34d";
+  cx.font = "600 26px 'Be Vietnam Pro', sans-serif";
+  cx.fillText(`Chủ đề: ${currentFortune.topic}`, 450, 295);
+
+  cx.fillStyle = "rgba(253, 224, 71, 0.45)";
+  cx.fillRect(290, 340, 320, 2);
+
+  cx.fillStyle = "#fef3c7";
+  cx.font = "700 44px 'Cormorant Garamond', Georgia, serif";
+  const verseLines = currentFortune.verse.split("\n");
+  verseLines.forEach((line, i) => cx.fillText(line, 450, 460 + i * 74));
+
+  cx.fillStyle = "rgba(255, 250, 240, 0.88)";
+  cx.font = "400 26px 'Be Vietnam Pro', sans-serif";
+  const words = currentFortune.advice.split(" ");
+  let line = "";
+  let y = 680;
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (cx.measureText(test).width > 680) {
+      cx.fillText(line, 450, y);
+      line = w;
+      y += 42;
+    } else {
+      line = test;
+    }
+  }
+  if (line) cx.fillText(line, 450, y);
+
+  cx.fillStyle = "rgba(253, 224, 71, 0.45)";
+  cx.fillRect(290, 920, 320, 2);
+
+  cx.fillStyle = "#fde68a";
+  cx.font = "600 28px 'Be Vietnam Pro', sans-serif";
+  cx.fillText(`Dành tặng: ${visitor}`, 450, 995);
+
+  cx.fillStyle = "rgba(255, 250, 240, 0.6)";
+  cx.font = "500 20px 'IBM Plex Mono', monospace";
+  cx.fillText("fuhotb-web.github.io/doan-duc-hung-tet", 450, 1085);
+
+  const link = document.createElement("a");
+  link.download = `que-tet-2027-${currentFortune.number}.png`;
+  link.href = cv.toDataURL("image/png");
+  link.click();
+  showToast("Đã tải ảnh thiệp quẻ đầu năm!");
+}
+
+function renderAdminMemories() {
+  const wrap = document.getElementById("admin-memories-list");
+  if (!wrap) return;
+  wrap.innerHTML = memories.map((m) => `
+    <div class="admin-mem-card" data-mem-id="${Number(m.id)}">
+      <div class="flex gap-1.5">
+        <input type="text" class="tet-input mem-badge" style="width:52px;padding:4px 6px;font-size:11px;" maxlength="8" value="${escapeHtml(m.badge)}" placeholder="01" />
+        <select class="tet-input mem-theme" style="width:82px;padding:4px 6px;font-size:11px;">
+          <option value="amber" ${m.badge_theme === "amber" ? "selected" : ""} style="color:#1f0407;">Vàng</option>
+          <option value="rose" ${m.badge_theme === "rose" ? "selected" : ""} style="color:#1f0407;">Hồng</option>
+          <option value="red" ${m.badge_theme === "red" ? "selected" : ""} style="color:#1f0407;">Đỏ</option>
+        </select>
+        <input type="text" class="tet-input mem-title flex-1" style="padding:4px 7px;font-size:11px;" maxlength="60" value="${escapeHtml(m.title)}" placeholder="Tiêu đề..." />
+      </div>
+      <input type="text" class="tet-input mem-desc" style="padding:4px 7px;font-size:11px;" maxlength="200" value="${escapeHtml(m.description)}" placeholder="Mô tả..." />
+      <div class="flex justify-end gap-1.5">
+        <button type="button" class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-300/90 text-[#3b070c]" data-save-mem="${Number(m.id)}">Lưu mốc</button>
+        <button type="button" class="px-2 py-0.5 rounded text-[10px] font-semibold text-rose-200 border border-rose-300/35" data-del-mem="${Number(m.id)}">Xóa</button>
+      </div>
+    </div>
+  `).join("");
 }
 
 function renderMemories() {
@@ -205,6 +389,7 @@ function renderSpins() {
       <span class="prize-chip ${s.prize_label === "100k" ? "jackpot" : ""}">${escapeHtml(s.prize_label)}</span>
     </div>
   `).join("");
+  renderStats();
 }
 
 function setOnlineIndicator(online) {
@@ -266,6 +451,8 @@ function populateEditModal() {
   draftBgFile = null;
   draftAudioFile = null;
   draftAudioUrl = profile.audio_url || "";
+  draftQrFile = null;
+  draftQrUrl = profile.qr_url || "";
 
   document.getElementById("f-name").value = profile.name || DEFAULT_PROFILE.name;
   document.getElementById("f-handle").value = profile.handle || DEFAULT_PROFILE.handle;
@@ -291,6 +478,11 @@ function populateEditModal() {
   document.getElementById("f-audio-status").textContent = draftAudioUrl
     ? `Nhạc tùy chỉnh: ${profile.audio_title || "Đã tải lên"}`
     : "Nhạc gốc: ptalove (assets/ptalove.m4a)";
+  document.getElementById("f-qr-url").value = draftQrUrl.startsWith("http") ? draftQrUrl : "";
+  document.getElementById("f-qr-note").value = profile.qr_note || "";
+  document.getElementById("f-qr-status").textContent = draftQrUrl ? "Đã gắn ảnh QR" : "Chưa gắn mã QR";
+  document.getElementById("f-spin-limit").checked = Boolean(profile.spin_limit_daily);
+  renderAdminMemories();
   document.getElementById("admin-email-badge").textContent = currentUser?.email || "Admin";
 }
 
@@ -412,6 +604,21 @@ const wheel = createLuckyWheel({
       recentSpins = recentSpins.slice(0, 20);
       renderSpins();
     }
+  },
+  canSpin: () => {
+    if (!profile.spin_limit_daily) return true;
+    const today = new Date().toISOString().slice(0, 10);
+    try {
+      if (localStorage.getItem(SPIN_DAY_KEY) === today) {
+        showToast("Hôm nay bạn đã quay rồi — mai quay tiếp nhé!");
+        return false;
+      }
+    } catch {}
+    return true;
+  },
+  onSpinComplete: () => {
+    const today = new Date().toISOString().slice(0, 10);
+    try { localStorage.setItem(SPIN_DAY_KEY, today); } catch {}
   },
 });
 
@@ -556,6 +763,20 @@ function bindEvents() {
     document.getElementById("spins-modal").classList.remove("hidden");
   });
 
+  // Fortune Slip Modal
+  document.getElementById("btn-open-fortune").addEventListener("click", () => {
+    const fn = document.getElementById("fortune-visitor-name");
+    if (fn && !fn.value) fn.value = getSavedVisitorName();
+    document.getElementById("fortune-modal").classList.remove("hidden");
+  });
+  document.getElementById("btn-draw-fortune").addEventListener("click", drawRandomFortune);
+  document.getElementById("btn-download-fortune").addEventListener("click", downloadFortuneCard);
+
+  // QR Modal
+  document.getElementById("btn-open-qr").addEventListener("click", () => {
+    document.getElementById("qr-modal").classList.remove("hidden");
+  });
+
   // Supabase Admin Auth Sign In
   document.getElementById("auth-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -697,6 +918,97 @@ function bindEvents() {
     showToast("Đã chọn file nhạc — bấm Lưu để tải lên");
   });
 
+  // Admin QR & Clear Spins & Memories CRUD
+  document.getElementById("btn-pick-qr").addEventListener("click", () => {
+    document.getElementById("f-qr-file").value = "";
+    document.getElementById("f-qr-file").click();
+  });
+  document.getElementById("btn-reset-qr").addEventListener("click", () => {
+    draftQrFile = null;
+    draftQrUrl = "";
+    document.getElementById("f-qr-url").value = "";
+    document.getElementById("f-qr-status").textContent = "Đã xóa ảnh QR — bấm Lưu";
+  });
+  document.getElementById("f-qr-url").addEventListener("input", (e) => {
+    const val = e.target.value.trim();
+    if (/^https?:\/\//i.test(val)) {
+      draftQrUrl = val;
+      draftQrFile = null;
+      document.getElementById("f-qr-status").textContent = "URL ảnh QR mới";
+    }
+  });
+  document.getElementById("f-qr-file").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 5 * 1024 * 1024) { showToast("Ảnh QR tối đa 5 MB"); return; }
+    draftQrFile = file;
+    document.getElementById("f-qr-url").value = "";
+    document.getElementById("f-qr-status").textContent = `Sẵn sàng tải lên: ${file.name}`;
+  });
+  document.getElementById("btn-clear-spins").addEventListener("click", async () => {
+    if (!confirm("Xóa toàn bộ lịch sử quay lì xì?")) return;
+    try {
+      await clearAllSpins();
+      recentSpins = [];
+      renderSpins();
+      showToast("Đã dọn sạch lịch sử quay!");
+    } catch {
+      showToast("Không xóa được lịch sử quay");
+    }
+  });
+  document.getElementById("btn-add-memory").addEventListener("click", async () => {
+    try {
+      const nextNum = String(memories.length + 1).padStart(2, "0");
+      const created = await createMemory({
+        sort_order: memories.length + 1,
+        badge: nextNum,
+        badge_theme: "amber",
+        title: "Kỷ niệm xuân mới",
+        description: "Viết vài dòng kỷ niệm đầu năm của bạn tại đây.",
+      });
+      memories.push(created);
+      renderMemories();
+      renderAdminMemories();
+      showToast("Đã thêm mốc kỷ niệm mới!");
+    } catch {
+      showToast("Không thêm được mốc kỷ niệm");
+    }
+  });
+  document.getElementById("admin-memories-list").addEventListener("click", async (e) => {
+    const saveBtn = e.target.closest("[data-save-mem]");
+    if (saveBtn) {
+      const id = Number(saveBtn.dataset.saveMem);
+      const card = saveBtn.closest(".admin-mem-card");
+      try {
+        const updated = await updateMemory(id, {
+          badge: card.querySelector(".mem-badge").value.trim() || "01",
+          badge_theme: card.querySelector(".mem-theme").value,
+          title: card.querySelector(".mem-title").value.trim() || "Kỷ niệm",
+          description: card.querySelector(".mem-desc").value.trim() || "...",
+        });
+        memories = memories.map((m) => (Number(m.id) === id ? updated : m));
+        renderMemories();
+        showToast("Đã lưu mốc kỷ niệm!");
+      } catch {
+        showToast("Không lưu được mốc kỷ niệm");
+      }
+      return;
+    }
+    const delBtn = e.target.closest("[data-del-mem]");
+    if (delBtn) {
+      const id = Number(delBtn.dataset.delMem);
+      try {
+        await deleteMemory(id);
+        memories = memories.filter((m) => Number(m.id) !== id);
+        renderMemories();
+        renderAdminMemories();
+        showToast("Đã xóa mốc kỷ niệm");
+      } catch {
+        showToast("Không xóa được mốc kỷ niệm");
+      }
+    }
+  });
+
   document.getElementById("edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById("btn-save-profile");
@@ -724,6 +1036,13 @@ function bindEvents() {
       const nextAudioTitle = document.getElementById("f-audio-title").value.trim() || "ptalove";
       const nextDefaultTrack = document.getElementById("f-default-track").value || "custom";
 
+      let nextQrUrl = draftQrUrl;
+      const typedQrUrl = document.getElementById("f-qr-url").value.trim();
+      if (/^https?:\/\//i.test(typedQrUrl)) nextQrUrl = typedQrUrl;
+      if (draftQrFile) {
+        nextQrUrl = await uploadMediaFile("qr", draftQrFile);
+      }
+
       const patch = {
         name: document.getElementById("f-name").value.trim() || DEFAULT_PROFILE.name,
         handle: document.getElementById("f-handle").value.trim() || DEFAULT_PROFILE.handle,
@@ -741,6 +1060,9 @@ function bindEvents() {
         audio_url: nextAudioUrl,
         audio_title: nextAudioTitle,
         default_track: nextDefaultTrack,
+        qr_url: nextQrUrl,
+        qr_note: document.getElementById("f-qr-note").value.trim(),
+        spin_limit_daily: document.getElementById("f-spin-limit").checked,
         bg_dim: Number(document.getElementById("f-bg-dim").value),
         bg_blur: Number(document.getElementById("f-bg-blur").value),
       };
@@ -751,6 +1073,8 @@ function bindEvents() {
       draftBgFile = null;
       draftAudioFile = null;
       draftAudioUrl = profile.audio_url || "";
+      draftQrFile = null;
+      draftQrUrl = profile.qr_url || "";
       applyProfile();
       audio.setTrack(nextDefaultTrack, { fromUser: true, autoPlay: true });
       document.getElementById("edit-modal").classList.add("hidden");
@@ -826,9 +1150,11 @@ async function init() {
   effects.start();
 
   updateClock();
+  updateCountdown();
   updateFullscreenClock();
   syncBrowserTitle();
   setInterval(updateClock, 20000);
+  setInterval(updateCountdown, 1000);
   setInterval(updateFullscreenClock, 1000);
   setInterval(syncBrowserTitle, 15000);
 
@@ -874,6 +1200,16 @@ async function init() {
     onBlocked: showSplash,
   });
   await loadOnlineData();
+  try {
+    if (!sessionStorage.getItem(VISIT_SESSION_KEY)) {
+      sessionStorage.setItem(VISIT_SESSION_KEY, "1");
+      const newCount = await incrementVisit();
+      if (typeof newCount === "number") {
+        profile.visit_count = newCount;
+        renderStats();
+      }
+    }
+  } catch {}
   audio.tryAutoplay({
     onStarted: hideSplash,
     onBlocked: showSplash,
