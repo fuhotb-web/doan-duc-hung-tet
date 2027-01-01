@@ -129,6 +129,7 @@ create table if not exists public.wishes (
   sender_name text not null check (char_length(trim(sender_name)) between 1 and 40),
   message text not null check (char_length(trim(message)) between 1 and 240),
   likes integer not null default 0 check (likes >= 0),
+  is_pinned boolean not null default false,
   is_hidden boolean not null default false,
   created_at timestamptz not null default now()
 );
