@@ -22,6 +22,7 @@ export const DEFAULT_PROFILE = {
   bg_url: "",
   audio_url: "",
   audio_title: "ptalove",
+  default_track: "custom",
   bg_dim: 54,
   bg_blur: 1,
 };
