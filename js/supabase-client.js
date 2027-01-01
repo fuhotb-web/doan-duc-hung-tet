@@ -76,6 +76,43 @@ export async function deleteWish(wishId) {
   if (error) throw error;
 }
 
+export async function createMemory(payload) {
+  const { data, error } = await supabase
+    .from("memories")
+    .insert(payload)
+    .select("id, sort_order, badge, badge_theme, title, description")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateMemory(id, patch) {
+  const { data, error } = await supabase
+    .from("memories")
+    .update(patch)
+    .eq("id", id)
+    .select("id, sort_order, badge, badge_theme, title, description")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteMemory(id) {
+  const { error } = await supabase.from("memories").delete().eq("id", id);
+  if (error) throw error;
+}
+
+export async function clearAllSpins() {
+  const { error } = await supabase.from("spin_results").delete().gt("id", 0);
+  if (error) throw error;
+}
+
+export async function incrementVisit() {
+  const { data, error } = await supabase.rpc("increment_visit");
+  if (error) throw error;
+  return data;
+}
+
 export async function rollLixiOnline(visitorName) {
   const { data, error } = await supabase.rpc("roll_lixi", {
     p_visitor_name: visitorName || "Khách xuân",
