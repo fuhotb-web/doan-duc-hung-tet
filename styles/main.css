@@ -951,31 +951,36 @@ body.clock-open #app { opacity: 0; pointer-events: none; transform: scale(0.96);
 
 @media (max-height: 760px) {
   #app {
-    padding-top: max(10px, env(safe-area-inset-top));
-    padding-bottom: max(10px, env(safe-area-inset-bottom));
+    padding-top: max(8px, env(safe-area-inset-top));
+    padding-bottom: max(8px, env(safe-area-inset-bottom));
   }
-  .hero-avatar-wrap { margin-bottom: 6px !important; }
-  #ui-avatar { width: 84px !important; height: 84px !important; }
-  .seal-stamp { width: 26px; height: 26px; font-size: 12px; right: -6px; }
-  #ui-name { font-size: clamp(32px, 6vw, 40px) !important; }
-  #ui-handle { font-size: 11px !important; margin-top: 2px !important; }
-  .audio-capsule { margin-top: 6px !important; padding: 3px 5px; }
+  .hero-avatar-wrap { margin-bottom: 4px !important; }
+  .hero-avatar-wrap::after { inset: -6px; }
+  #ui-avatar { width: 76px !important; height: 76px !important; }
+  .seal-stamp { width: 24px; height: 24px; font-size: 11px; right: -5px; bottom: -1px; }
+  section.content-col { padding-top: 2px !important; padding-bottom: 4px !important; }
+  #ui-name { font-size: clamp(30px, 5.5vw, 38px) !important; line-height: 1.02 !important; }
+  #ui-handle { font-size: 10.5px !important; margin-top: 1px !important; }
+  .audio-capsule { margin-top: 5px !important; padding: 3px 5px; }
   .tab-bar { padding: 3px; }
   .tab-btn { padding: 5px 4px; font-size: 11px; }
+  .carousel-pane { padding: 4px 16px; }
   .greeting-card { padding: 12px 16px; }
+  #ui-year-label { margin-bottom: 2px !important; }
   #ui-tagline { font-size: 22px !important; }
   .ornament-divider { margin: 5px auto 6px auto; }
   #ui-bio { font-size: 11.5px !important; line-height: 1.45 !important; }
   .wish-cta-btn { margin-top: 8px; padding: 5px 12px; font-size: 11px; }
   .story-list { gap: 7px; }
   .story-item { padding: 8px 12px; }
-  .wheel-stage { width: clamp(148px, 24dvh, 180px); height: clamp(148px, 24dvh, 180px); }
+  .wheel-stage { width: clamp(148px, 27dvh, 184px); height: clamp(148px, 27dvh, 184px); }
   .wheel-spin-btn { width: 48px; height: 48px; font-size: 11px; }
   .wheel-result-pill { margin-top: 6px; padding: 4px 12px; font-size: 11px; min-height: 26px; }
   .wheel-meta-row { margin-top: 5px; }
-  .contact-card { padding: 8px 12px; border-radius: 14px; }
+  .contact-card { padding: 7px 12px; border-radius: 14px; }
   .contact-medallion { width: 32px; height: 32px; border-radius: 10px; }
   .email-copy-pill { padding: 4px 12px; font-size: 10.5px; margin-top: 2px; }
+  footer.content-col { padding-top: 2px !important; gap: 3px !important; }
 }
 
 @media (prefers-reduced-motion: reduce) {
