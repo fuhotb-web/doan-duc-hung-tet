@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Caveat:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/main.css?v=3" />
+  <link rel="stylesheet" href="styles/main.css?v=4" />
 </head>
 <body>
   <div id="photo-bg"></div>
@@ -290,10 +290,15 @@
       </button>
     </div>
     <div class="grid grid-cols-2 gap-1.5 mb-3">
+      <button type="button" class="track-chip" data-track="custom">Nhạc riêng</button>
+      <button type="button" class="track-chip" data-track="nammobinhan">Năm Mới Bình An</button>
+      <button type="button" class="track-chip" data-track="tetbinhan">Tết Bình An</button>
+      <button type="button" class="track-chip" data-track="xuanremix">Xuân Remix</button>
+      <button type="button" class="track-chip" data-track="giaothuaremix">Giao Thừa Remix</button>
       <button type="button" class="track-chip" data-track="zither">Đàn tranh</button>
       <button type="button" class="track-chip" data-track="lofi">Lo-fi xuân</button>
       <button type="button" class="track-chip" data-track="flute">Sáo trúc</button>
-      <button type="button" class="track-chip" id="btn-upload-mp3">Tải MP3</button>
+      <button type="button" class="track-chip col-span-2" id="btn-upload-mp3">Tải file MP3 / M4A từ máy</button>
     </div>
     <input type="file" id="mp3-input" accept="audio/*" class="hidden" />
     <div class="space-y-2.5">
@@ -482,6 +487,34 @@
           </div>
         </div>
 
+        <!-- Admin Music Picker & Upload -->
+        <div class="p-2.5 rounded-2xl bg-black/20 border border-amber-400/20 space-y-2">
+          <div class="flex items-center justify-between gap-2">
+            <label class="text-[10.5px] font-semibold text-amber-200/90">Nhạc nền mặc định (tự mở khi vào web)</label>
+            <button type="button" id="btn-preview-track" class="px-2 py-0.5 rounded-lg text-[10.5px] font-bold bg-amber-300/90 text-[#3b070c]">Nghe thử</button>
+          </div>
+          <select id="f-default-track" class="tet-input" style="padding:6px 9px;font-size:12px;">
+            <option value="custom" style="color:#1f0407;">Nhạc tùy chỉnh (MP3 / M4A — ptalove)</option>
+            <option value="nammobinhan" style="color:#1f0407;">Năm Mới Bình An</option>
+            <option value="tetbinhan" style="color:#1f0407;">Tết Bình An</option>
+            <option value="xuanremix" style="color:#1f0407;">Xuân Remix (EDM Tết)</option>
+            <option value="giaothuaremix" style="color:#1f0407;">Giao Thừa Remix (Vinahouse)</option>
+            <option value="zither" style="color:#1f0407;">Khúc Xuân Đàn Tranh</option>
+            <option value="lofi" style="color:#1f0407;">Đêm Giao Thừa Lo-fi</option>
+            <option value="flute" style="color:#1f0407;">Sáo Trúc Bình An</option>
+          </select>
+          <div class="grid grid-cols-2 gap-2">
+            <input id="f-audio-title" class="tet-input" style="padding:5px 8px;font-size:11px;" maxlength="60" placeholder="Tên bài nhạc riêng..." />
+            <div class="flex items-center justify-end gap-1.5">
+              <button type="button" id="btn-pick-audio" class="px-2 py-1 rounded-lg text-[10.5px] font-bold bg-amber-300/90 text-[#3b070c]">Tải nhạc</button>
+              <button type="button" id="btn-reset-audio" class="px-2 py-1 rounded-lg text-[10.5px] border border-amber-300/35 text-amber-200">Gốc</button>
+            </div>
+          </div>
+          <input id="f-audio-file" type="file" accept="audio/*" class="hidden" />
+          <input id="f-audio-url" type="url" class="tet-input" style="padding:5px 8px;font-size:11px;" placeholder="Hoặc dán URL MP3/M4A trực tiếp (https://...)" />
+          <p id="f-audio-status" class="text-[10px] text-amber-100/65 truncate">Nhạc gốc: ptalove (assets/ptalove.m4a)</p>
+        </div>
+
         <div class="flex gap-2 pt-2">
           <button type="button" id="btn-reset" class="px-3 py-2.5 rounded-xl text-xs font-semibold border border-amber-400/30 text-amber-200">Mặc định</button>
           <button type="submit" id="btn-save-profile" class="flex-1 py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-300 to-amber-500 text-[#3b070c]">Lưu thay đổi</button>
@@ -492,6 +525,6 @@
 
   <div id="toast">Đã lưu</div>
 
-  <script type="module" src="js/app.js?v=3"></script>
+  <script type="module" src="js/app.js?v=4"></script>
 </body>
 </html>
