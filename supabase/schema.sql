@@ -22,6 +22,10 @@ create table if not exists public.profiles (
   audio_url text not null default '',
   audio_title text not null default 'ptalove' check (char_length(audio_title) between 1 and 60),
   default_track text not null default 'custom' check (default_track in ('custom', 'nammobinhan', 'tetbinhan', 'xuanremix', 'giaothuaremix', 'zither', 'lofi', 'flute')),
+  qr_url text not null default '',
+  qr_note text not null default '' check (char_length(qr_note) <= 160),
+  spin_limit_daily boolean not null default false,
+  visit_count bigint not null default 0 check (visit_count >= 0),
   bg_dim smallint not null default 54 check (bg_dim between 15 and 85),
   bg_blur smallint not null default 1 check (bg_blur between 0 and 10),
   updated_at timestamptz not null default now()
@@ -202,6 +206,27 @@ $$;
 
 revoke all on function public.like_wish(bigint) from public;
 grant execute on function public.like_wish(bigint) to anon, authenticated;
+
+-- Atomic visit counter RPC
+create or replace function public.increment_visit()
+returns bigint
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_count bigint;
+begin
+  update public.profiles
+     set visit_count = visit_count + 1
+   where id = 1
+  returning visit_count into v_count;
+  return coalesce(v_count, 0);
+end;
+$$;
+
+revoke all on function public.increment_visit() from public;
+grant execute on function public.increment_visit() to anon, authenticated;
 
 -- 4. Lucky Wheel Spin History (server-rolled prize to prevent spoofing)
 create table if not exists public.spin_results (
