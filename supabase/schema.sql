@@ -21,6 +21,7 @@ create table if not exists public.profiles (
   bg_url text not null default '',
   audio_url text not null default '',
   audio_title text not null default 'ptalove' check (char_length(audio_title) between 1 and 60),
+  default_track text not null default 'custom' check (default_track in ('custom', 'nammobinhan', 'tetbinhan', 'xuanremix', 'giaothuaremix', 'zither', 'lofi', 'flute')),
   bg_dim smallint not null default 54 check (bg_dim between 15 and 85),
   bg_blur smallint not null default 1 check (bg_blur between 0 and 10),
   updated_at timestamptz not null default now()
