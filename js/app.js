@@ -30,6 +30,8 @@ let currentUser = null;
 let draftAvatarUrl = "";
 let draftAvatarFile = null;
 let draftBgFile = null;
+let draftAudioFile = null;
+let draftAudioUrl = "";
 
 let likedWishIds = new Set();
 try {
@@ -117,9 +119,11 @@ function applyProfile() {
   document.documentElement.style.setProperty("--bg-dim", (dim / 100).toFixed(2));
   document.documentElement.style.setProperty("--bg-blur", `${blur}px`);
 
-  if (profile.audio_url) {
-    audio.setCustomAudioSource(profile.audio_url, profile.audio_title || "Nhạc xuân");
-  }
+  audio.applyDefaultAudioConfig({
+    audioUrl: profile.audio_url || "",
+    audioTitle: profile.audio_title || "ptalove",
+    defaultTrack: profile.default_track || "custom",
+  });
   updateClock();
   syncBrowserTitle();
 }
@@ -256,6 +260,8 @@ function populateEditModal() {
   draftAvatarUrl = profile.avatar_url || "";
   draftAvatarFile = null;
   draftBgFile = null;
+  draftAudioFile = null;
+  draftAudioUrl = profile.audio_url || "";
 
   document.getElementById("f-name").value = profile.name || DEFAULT_PROFILE.name;
   document.getElementById("f-handle").value = profile.handle || DEFAULT_PROFILE.handle;
@@ -275,6 +281,12 @@ function populateEditModal() {
   document.getElementById("lbl-bg-dim").textContent = `${profile.bg_dim ?? 54}%`;
   document.getElementById("f-bg-blur").value = profile.bg_blur ?? 1;
   document.getElementById("lbl-bg-blur").textContent = `${profile.bg_blur ?? 1}px`;
+  document.getElementById("f-default-track").value = profile.default_track || "custom";
+  document.getElementById("f-audio-title").value = profile.audio_title || "ptalove";
+  document.getElementById("f-audio-url").value = draftAudioUrl.startsWith("http") ? draftAudioUrl : "";
+  document.getElementById("f-audio-status").textContent = draftAudioUrl
+    ? `Nhạc tùy chỉnh: ${profile.audio_title || "Đã tải lên"}`
+    : "Nhạc gốc: ptalove (assets/ptalove.m4a)";
   document.getElementById("admin-email-badge").textContent = currentUser?.email || "Admin";
 }
 
@@ -643,6 +655,44 @@ function bindEvents() {
     document.documentElement.style.setProperty("--bg-blur", `${e.target.value}px`);
   });
 
+  // Admin Audio Picker & Preview
+  document.getElementById("btn-preview-track").addEventListener("click", () => {
+    const selected = document.getElementById("f-default-track").value;
+    audio.previewTrack(selected);
+  });
+  document.getElementById("btn-pick-audio").addEventListener("click", () => {
+    document.getElementById("f-audio-file").value = "";
+    document.getElementById("f-audio-file").click();
+  });
+  document.getElementById("btn-reset-audio").addEventListener("click", () => {
+    draftAudioFile = null;
+    draftAudioUrl = "";
+    document.getElementById("f-audio-url").value = "";
+    document.getElementById("f-audio-title").value = "ptalove";
+    document.getElementById("f-audio-status").textContent = "Nhạc gốc: ptalove (assets/ptalove.m4a)";
+    showToast("Đã chọn lại nhạc gốc ptalove");
+  });
+  document.getElementById("f-audio-url").addEventListener("input", (e) => {
+    const val = e.target.value.trim();
+    if (/^https?:\/\//i.test(val)) {
+      draftAudioUrl = val;
+      draftAudioFile = null;
+      document.getElementById("f-audio-status").textContent = `URL: ${val}`;
+    }
+  });
+  document.getElementById("f-audio-file").addEventListener("change", (e) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    if (file.size > 10 * 1024 * 1024) { showToast("File nhạc tối đa 10 MB"); return; }
+    draftAudioFile = file;
+    const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 60);
+    document.getElementById("f-audio-title").value = baseName || "Nhạc xuân";
+    document.getElementById("f-audio-url").value = "";
+    document.getElementById("f-default-track").value = "custom";
+    document.getElementById("f-audio-status").textContent = `Sẵn sàng tải lên: ${file.name}`;
+    showToast("Đã chọn file nhạc — bấm Lưu để tải lên");
+  });
+
   document.getElementById("edit-form").addEventListener("submit", async (e) => {
     e.preventDefault();
     const saveBtn = document.getElementById("btn-save-profile");
@@ -661,6 +711,15 @@ function bindEvents() {
         nextBgUrl = await uploadMediaFile("backgrounds", draftBgFile);
       }
 
+      let nextAudioUrl = draftAudioUrl;
+      const typedAudioUrl = document.getElementById("f-audio-url").value.trim();
+      if (/^https?:\/\//i.test(typedAudioUrl)) nextAudioUrl = typedAudioUrl;
+      if (draftAudioFile) {
+        nextAudioUrl = await uploadMediaFile("audio", draftAudioFile);
+      }
+      const nextAudioTitle = document.getElementById("f-audio-title").value.trim() || "ptalove";
+      const nextDefaultTrack = document.getElementById("f-default-track").value || "custom";
+
       const patch = {
         name: document.getElementById("f-name").value.trim() || DEFAULT_PROFILE.name,
         handle: document.getElementById("f-handle").value.trim() || DEFAULT_PROFILE.handle,
@@ -675,6 +734,9 @@ function bindEvents() {
         tiktok_url: document.getElementById("f-ig").value.trim() || DEFAULT_PROFILE.tiktok_url,
         avatar_url: nextAvatarUrl,
         bg_url: nextBgUrl,
+        audio_url: nextAudioUrl,
+        audio_title: nextAudioTitle,
+        default_track: nextDefaultTrack,
         bg_dim: Number(document.getElementById("f-bg-dim").value),
         bg_blur: Number(document.getElementById("f-bg-blur").value),
       };
@@ -683,7 +745,10 @@ function bindEvents() {
       profile = { ...DEFAULT_PROFILE, ...saved };
       draftAvatarFile = null;
       draftBgFile = null;
+      draftAudioFile = null;
+      draftAudioUrl = profile.audio_url || "";
       applyProfile();
+      audio.setTrack(nextDefaultTrack, { fromUser: true, autoPlay: true });
       document.getElementById("edit-modal").classList.add("hidden");
       showToast("Đã lưu lên máy chủ!");
     } catch {
@@ -701,7 +766,10 @@ function bindEvents() {
       profile = { ...DEFAULT_PROFILE, ...saved };
       draftAvatarFile = null;
       draftBgFile = null;
+      draftAudioFile = null;
+      draftAudioUrl = "";
       applyProfile();
+      audio.setTrack("custom", { fromUser: true, autoPlay: true });
       document.getElementById("edit-modal").classList.add("hidden");
       showToast("Đã khôi phục mặc định");
     } catch {
@@ -761,7 +829,6 @@ async function init() {
   setInterval(syncBrowserTitle, 15000);
 
   if (window.lucide) window.lucide.createIcons();
-  audio.tryAutoplay();
 
   try {
     const { data } = await supabase.auth.getSession();
@@ -772,7 +839,9 @@ async function init() {
     renderWishes();
   });
 
+  audio.tryAutoplay();
   await loadOnlineData();
+  audio.tryAutoplay();
 
   subscribeRealtime({
     onWish: (w) => {
