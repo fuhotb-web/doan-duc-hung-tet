@@ -1,0 +1,132 @@
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.121.0/+esm";
+import { SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY } from "./config.js";
+
+export const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+  },
+});
+
+export function isAdminUser(user) {
+  return Boolean(user && user.app_metadata && user.app_metadata.role === "admin");
+}
+
+export async function fetchProfile() {
+  const { data, error } = await supabase
+    .from("profiles")
+    .select("*")
+    .eq("id", 1)
+    .maybeSingle();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateProfile(patch) {
+  const { data, error } = await supabase
+    .from("profiles")
+    .update(patch)
+    .eq("id", 1)
+    .select("*")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchMemories() {
+  const { data, error } = await supabase
+    .from("memories")
+    .select("id, sort_order, badge, badge_theme, title, description")
+    .order("sort_order", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function fetchWishes(limit = 50) {
+  const { data, error } = await supabase
+    .from("wishes")
+    .select("id, sender_name, message, likes, created_at")
+    .eq("is_hidden", false)
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function submitWish(senderName, message) {
+  const { data, error } = await supabase
+    .from("wishes")
+    .insert({ sender_name: senderName, message })
+    .select("id, sender_name, message, likes, created_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function likeWish(wishId) {
+  const { data, error } = await supabase.rpc("like_wish", { p_wish_id: wishId });
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteWish(wishId) {
+  const { error } = await supabase.from("wishes").delete().eq("id", wishId);
+  if (error) throw error;
+}
+
+export async function rollLixiOnline(visitorName) {
+  const { data, error } = await supabase.rpc("roll_lixi", {
+    p_visitor_name: visitorName || "Khách xuân",
+  });
+  if (error) throw error;
+  return data;
+}
+
+export async function fetchRecentSpins(limit = 20) {
+  const { data, error } = await supabase
+    .from("spin_results")
+    .select("id, visitor_name, prize_label, prize_value, created_at")
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function uploadMediaFile(folder, file) {
+  const rawExt = (file.name.split(".").pop() || "bin").toLowerCase().replace(/[^a-z0-9]/g, "");
+  const ext = rawExt || "bin";
+  const path = `${folder}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${ext}`;
+  const { error } = await supabase.storage
+    .from("tet-media")
+    .upload(path, file, {
+      cacheControl: "31536000",
+      upsert: false,
+      contentType: file.type || undefined,
+    });
+  if (error) throw error;
+  const { data } = supabase.storage.from("tet-media").getPublicUrl(path);
+  return data.publicUrl;
+}
+
+export function subscribeRealtime({ onWish, onSpin }) {
+  const channel = supabase
+    .channel("tet-live")
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "wishes" },
+      (payload) => {
+        if (payload.new && !payload.new.is_hidden && onWish) onWish(payload.new);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "INSERT", schema: "public", table: "spin_results" },
+      (payload) => {
+        if (payload.new && onSpin) onSpin(payload.new);
+      }
+    )
+    .subscribe();
+  return () => supabase.removeChannel(channel);
+}
