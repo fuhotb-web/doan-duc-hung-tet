@@ -15,7 +15,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Caveat:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/main.css?v=4" />
+  <link rel="stylesheet" href="styles/main.css?v=5" />
 </head>
 <body>
   <div id="photo-bg"></div>
@@ -525,6 +525,18 @@
 
   <div id="toast">Đã lưu</div>
 
-  <script type="module" src="js/app.js?v=4"></script>
+  <!-- First-visit Welcome Splash (auto-hides if browser allows autoplay; 1 tap unlocks audio & fireworks) -->
+  <div id="welcome-splash" class="is-hidden" role="button" tabindex="0" aria-label="Chạm để khai xuân và bật nhạc nền">
+    <p id="splash-year" class="text-[11px] tracking-[0.3em] uppercase text-amber-200/90 font-semibold text-pop">Xuân Đinh Mùi · 2027</p>
+    <h2 id="splash-name" class="font-editorial gold-hero text-[44px] sm:text-[56px] font-bold leading-tight mt-1">ĐOÀN ĐỨC HÙNG</h2>
+    <div class="ornament-divider"><span class="line"></span><span class="gem"></span><span class="line"></span></div>
+    <p class="font-hand text-[26px] text-amber-100/95 text-pop">Chúc Mừng Năm Mới · Vạn Sự Như Ý</p>
+    <span class="splash-btn">
+      <i data-lucide="music" class="w-4 h-4"></i>
+      <span>Chạm để khai xuân</span>
+    </span>
+  </div>
+
+  <script type="module" src="js/app.js?v=5"></script>
 </body>
 </html>
