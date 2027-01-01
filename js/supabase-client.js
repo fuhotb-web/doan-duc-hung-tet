@@ -119,6 +119,57 @@ export async function clearAllSpins() {
   if (error) throw error;
 }
 
+export async function deleteSpin(spinId) {
+  const { error } = await supabase.from("spin_results").delete().eq("id", spinId);
+  if (error) throw error;
+}
+
+export async function clearAllGameScores() {
+  const { error } = await supabase.from("game_scores").delete().gt("id", 0);
+  if (error) throw error;
+}
+
+export async function deleteGameScore(scoreId) {
+  const { error } = await supabase.from("game_scores").delete().eq("id", scoreId);
+  if (error) throw error;
+}
+
+export async function fetchTracks() {
+  const { data, error } = await supabase
+    .from("tracks")
+    .select("id, title, url, sort_order, created_at")
+    .order("sort_order", { ascending: true })
+    .order("id", { ascending: true });
+  if (error) throw error;
+  return data || [];
+}
+
+export async function createTrack({ title, url, sort_order = 1 }) {
+  const { data, error } = await supabase
+    .from("tracks")
+    .insert({ title: String(title || "Nhạc xuân").trim().slice(0, 80), url: String(url || "").trim().slice(0, 600), sort_order })
+    .select("id, title, url, sort_order, created_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function updateTrack(id, patch) {
+  const { data, error } = await supabase
+    .from("tracks")
+    .update(patch)
+    .eq("id", id)
+    .select("id, title, url, sort_order, created_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function deleteTrack(id) {
+  const { error } = await supabase.from("tracks").delete().eq("id", id);
+  if (error) throw error;
+}
+
 export async function incrementVisit() {
   const { data, error } = await supabase.rpc("increment_visit");
   if (error) throw error;
@@ -188,7 +239,7 @@ export async function uploadMediaFile(folder, file) {
   return data.publicUrl;
 }
 
-export function subscribeRealtime({ onWish, onSpin }) {
+export function subscribeRealtime({ onWish, onSpin, onTrack }) {
   const channel = supabase
     .channel("tet-live")
     .on(
@@ -203,6 +254,13 @@ export function subscribeRealtime({ onWish, onSpin }) {
       { event: "INSERT", schema: "public", table: "spin_results" },
       (payload) => {
         if (payload.new && onSpin) onSpin(payload.new);
+      }
+    )
+    .on(
+      "postgres_changes",
+      { event: "*", schema: "public", table: "tracks" },
+      () => {
+        if (onTrack) onTrack();
       }
     )
     .subscribe();
