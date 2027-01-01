@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Caveat:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/main.css?v=6" />
+  <link rel="stylesheet" href="styles/main.css?v=7" />
 </head>
 <body>
   <div id="photo-bg"></div>
@@ -105,6 +105,12 @@
         <button type="button" id="btn-fx" class="top-pill active" style="width:30px;padding:0;justify-content:center;" title="Bật/tắt pháo hoa & hoa rơi (F)" aria-label="Bật hoặc tắt hiệu ứng">
           <i data-lucide="sparkles" class="w-3.5 h-3.5"></i>
         </button>
+        <button type="button" id="btn-special-fw" class="top-pill" style="width:30px;padding:0;justify-content:center;" title="Bắn pháo hoa trái tim &amp; hoa mai" aria-label="Bắn pháo hoa đặc biệt">
+          <i data-lucide="heart" class="w-3.5 h-3.5"></i>
+        </button>
+        <button type="button" id="btn-mood" class="top-pill" style="width:30px;padding:0;justify-content:center;" title="Chế độ nền: Tự động theo giờ / Giao thừa" aria-label="Đổi chế độ nền">
+          <i data-lucide="moon-star" class="w-3.5 h-3.5"></i>
+        </button>
         <button type="button" id="btn-edit" class="top-pill" style="width:30px;padding:0;justify-content:center;" title="Cài đặt quản trị (Supabase Auth)" aria-label="Cài đặt">
           <i data-lucide="settings" class="w-3.5 h-3.5"></i>
         </button>
@@ -130,6 +136,8 @@
           <span id="track-title" class="text-[11.5px] font-semibold text-amber-50 truncate">ptalove</span>
         </button>
         <div id="eq-bars" class="flex items-end gap-[2px] h-4 shrink-0">
+          <span class="eq-bar"></span>
+          <span class="eq-bar"></span>
           <span class="eq-bar"></span>
           <span class="eq-bar"></span>
           <span class="eq-bar"></span>
@@ -645,6 +653,6 @@
     </span>
   </div>
 
-  <script type="module" src="js/app.js?v=6"></script>
+  <script type="module" src="js/app.js?v=7"></script>
 </body>
 </html>
