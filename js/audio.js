@@ -1,13 +1,54 @@
 import { DEFAULT_AUDIO_URL } from "./config.js";
 
-const TRACKS = {
+export const TRACKS = {
+  nammobinhan: {
+    name: "Năm Mới Bình An",
+    short: "Năm Mới Bình An",
+    kind: "bell-pad",
+    tempo: 620,
+    melody: [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25],
+    chords: [
+      [261.63, 329.63, 392.0],
+      [220.0, 261.63, 329.63],
+      [174.61, 220.0, 261.63],
+      [196.0, 246.94, 293.66],
+    ],
+  },
+  tetbinhan: {
+    name: "Tết Bình An",
+    short: "Tết Bình An",
+    kind: "musicbox",
+    tempo: 540,
+    melody: [659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
+    bass: [130.81, 146.83, 164.81, 196.0],
+  },
+  xuanremix: {
+    name: "Xuân Remix (EDM Tết)",
+    short: "Xuân Remix",
+    kind: "edm",
+    tempo: 238, // ~126 BPM 8th-note groove
+    melody: [523.25, 0, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 0, 783.99, 1046.5, 880.0, 783.99, 659.25, 0],
+    bass: [65.41, 65.41, 73.42, 73.42, 87.31, 87.31, 98.0, 98.0],
+  },
+  giaothuaremix: {
+    name: "Giao Thừa Remix (Vinahouse)",
+    short: "Giao Thừa Remix",
+    kind: "vinahouse",
+    tempo: 224, // ~134 BPM 8th-note bounce
+    melody: [783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 783.99, 0, 1046.5, 987.77, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99],
+    bass: [110.0, 110.0, 87.31, 87.31, 98.0, 98.0, 65.41, 65.41],
+  },
   zither: {
     name: "Khúc Xuân Đàn Tranh",
+    short: "Đàn tranh",
+    kind: "zither",
     tempo: 720,
     notes: [523.25, 587.33, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25],
   },
   lofi: {
     name: "Đêm Giao Thừa Lo-fi",
+    short: "Lo-fi xuân",
+    kind: "lofi",
     tempo: 1380,
     chords: [
       [261.63, 329.63, 392.0, 493.88],
@@ -18,32 +59,54 @@ const TRACKS = {
   },
   flute: {
     name: "Sáo Trúc Bình An",
+    short: "Sáo trúc",
+    kind: "flute",
     tempo: 1120,
     notes: [392.0, 440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 329.63],
   },
 };
-const TRACK_ORDER = ["custom", "zither", "lofi", "flute"];
+
+export const TRACK_ORDER = [
+  "custom",
+  "nammobinhan",
+  "tetbinhan",
+  "xuanremix",
+  "giaothuaremix",
+  "zither",
+  "lofi",
+  "flute",
+];
 
 export function createAudioEngine({ showToast, pulseBranches }) {
   let audioCtx = null;
+  let noiseBuf = null;
   let musicTimer = null;
   let mIdx = 0;
   let musicVol = 0.7;
   let sfxVol = 0.55;
   let audioOn = false;
   let userPausedAudio = false;
+  let userSwitchedTrack = false;
   let currentTrack = "custom";
   let vinylNode = null;
   let vinylGain = null;
+  let unlockBound = false;
 
   const customAudioEl = new Audio(DEFAULT_AUDIO_URL);
   customAudioEl.loop = true;
   customAudioEl.preload = "auto";
   customAudioEl.dataset.label = "ptalove";
+  customAudioEl.setAttribute("data-src-url", DEFAULT_AUDIO_URL);
 
   function ensureAudioCtx() {
     if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-    if (audioCtx.state === "suspended") audioCtx.resume();
+    if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
+    if (!noiseBuf && audioCtx) {
+      const len = Math.floor(audioCtx.sampleRate * 0.25);
+      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
+      const d = noiseBuf.getChannelData(0);
+      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+    }
     return audioCtx;
   }
 
@@ -77,6 +140,125 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     vinylNode.start();
   }
 
+  function playKick(volScale = 0.22, startFreq = 150) {
+    if (!audioCtx || musicVol <= 0.01) return;
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o.type = "sine";
+    o.frequency.setValueAtTime(startFreq, t);
+    o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
+    g.gain.setValueAtTime(volScale * musicVol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
+    o.connect(g);
+    g.connect(audioCtx.destination);
+    o.start(t);
+    o.stop(t + 0.19);
+  }
+
+  function playHat(volScale = 0.045, decay = 0.045) {
+    if (!audioCtx || !noiseBuf || musicVol <= 0.01) return;
+    const t = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuf;
+    const hp = audioCtx.createBiquadFilter();
+    hp.type = "highpass";
+    hp.frequency.value = 6800;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(volScale * musicVol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + decay);
+    src.connect(hp);
+    hp.connect(g);
+    g.connect(audioCtx.destination);
+    src.start(t);
+    src.stop(t + decay + 0.01);
+  }
+
+  function playClap(volScale = 0.08) {
+    if (!audioCtx || !noiseBuf || musicVol <= 0.01) return;
+    const t = audioCtx.currentTime;
+    const src = audioCtx.createBufferSource();
+    src.buffer = noiseBuf;
+    const bp = audioCtx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.value = 1800;
+    bp.Q.value = 1.2;
+    const g = audioCtx.createGain();
+    g.gain.setValueAtTime(volScale * musicVol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(audioCtx.destination);
+    src.start(t);
+    src.stop(t + 0.12);
+  }
+
+  function playSynthBass(freq, volScale = 0.09, dur = 0.18) {
+    if (!audioCtx || musicVol <= 0.01 || !freq) return;
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const flt = audioCtx.createBiquadFilter();
+    const g = audioCtx.createGain();
+    o.type = "sawtooth";
+    o.frequency.value = freq;
+    flt.type = "lowpass";
+    flt.frequency.setValueAtTime(420, t);
+    flt.frequency.exponentialRampToValueAtTime(160, t + dur);
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(volScale * musicVol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(flt);
+    flt.connect(g);
+    g.connect(audioCtx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  function playLead(freq, volScale = 0.055, dur = 0.19, type = "sawtooth") {
+    if (!audioCtx || musicVol <= 0.01 || !freq) return;
+    const t = audioCtx.currentTime;
+    const o = audioCtx.createOscillator();
+    const flt = audioCtx.createBiquadFilter();
+    const g = audioCtx.createGain();
+    o.type = type;
+    o.frequency.value = freq;
+    flt.type = "lowpass";
+    flt.frequency.value = 2600;
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.linearRampToValueAtTime(volScale * musicVol, t + 0.012);
+    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(flt);
+    flt.connect(g);
+    g.connect(audioCtx.destination);
+    o.start(t);
+    o.stop(t + dur + 0.02);
+  }
+
+  function playBell(freq, volScale = 0.06, dur = 1.05) {
+    if (!audioCtx || musicVol <= 0.01 || !freq) return;
+    const t = audioCtx.currentTime;
+    const o1 = audioCtx.createOscillator();
+    const o2 = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    o1.type = "sine";
+    o2.type = "triangle";
+    o1.frequency.value = freq;
+    o2.frequency.value = freq * 2;
+    const g2 = audioCtx.createGain();
+    g2.gain.value = 0.22;
+    g.gain.setValueAtTime(0.001, t);
+    g.gain.exponentialRampToValueAtTime(volScale * musicVol, t + 0.015);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
+    o1.connect(g);
+    o2.connect(g2);
+    g2.connect(g);
+    g.connect(audioCtx.destination);
+    o1.start(t);
+    o2.start(t);
+    o1.stop(t + dur + 0.05);
+    o2.stop(t + dur + 0.05);
+  }
+
   function playPluck(freq) {
     if (!audioCtx || musicVol <= 0.01) return;
     const osc = audioCtx.createOscillator();
@@ -93,7 +275,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     if (pulseBranches) pulseBranches(null, 2);
   }
 
-  function playLofiChord(freqs) {
+  function playLofiChord(freqs, volScale = 0.026, dur = 1.32) {
     if (!audioCtx || musicVol <= 0.01) return;
     const t = audioCtx.currentTime;
     freqs.forEach((f) => {
@@ -105,13 +287,13 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       filter.type = "lowpass";
       filter.frequency.value = 950;
       gain.gain.setValueAtTime(0.001, t);
-      gain.gain.linearRampToValueAtTime(0.026 * musicVol, t + 0.16);
-      gain.gain.exponentialRampToValueAtTime(0.0008, t + 1.32);
+      gain.gain.linearRampToValueAtTime(volScale * musicVol, t + 0.16);
+      gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
       osc.connect(filter);
       filter.connect(gain);
       gain.connect(audioCtx.destination);
       osc.start(t);
-      osc.stop(t + 1.36);
+      osc.stop(t + dur + 0.05);
     });
     if (pulseBranches) pulseBranches(null, 1);
   }
@@ -196,6 +378,57 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     customAudioEl.pause();
   }
 
+  function stepTrack(tr) {
+    if (tr.kind === "bell-pad") {
+      const note = tr.melody[mIdx % tr.melody.length];
+      playBell(note, 0.058, 1.25);
+      if (mIdx % 4 === 0) {
+        playLofiChord(tr.chords[Math.floor(mIdx / 4) % tr.chords.length], 0.024, 2.4);
+      }
+    } else if (tr.kind === "musicbox") {
+      const note = tr.melody[mIdx % tr.melody.length];
+      playBell(note, 0.052, 0.95);
+      if (mIdx % 4 === 0) {
+        const b = tr.bass[Math.floor(mIdx / 4) % tr.bass.length];
+        playBell(b * 2, 0.028, 1.4);
+        if (pulseBranches) pulseBranches(null, 1);
+      }
+    } else if (tr.kind === "edm") {
+      const step = mIdx % 16;
+      if (step % 2 === 0) {
+        playKick(0.24, 155);
+        if (pulseBranches && step % 4 === 0) pulseBranches(null, 2);
+      } else {
+        playHat(0.05, 0.05);
+      }
+      if (step % 4 === 2) playClap(0.075);
+      if (step % 2 === 1) {
+        playSynthBass(tr.bass[Math.floor(step / 2) % tr.bass.length], 0.1, 0.2);
+      }
+      const note = tr.melody[step];
+      if (note) playLead(note, 0.048, 0.19, "triangle");
+    } else if (tr.kind === "vinahouse") {
+      const step = mIdx % 16;
+      if (step % 2 === 0) {
+        playKick(0.28, 175);
+        if (pulseBranches && step % 4 === 0) pulseBranches(null, 3);
+      } else {
+        playHat(0.06, 0.055);
+        playSynthBass(tr.bass[Math.floor(step / 2) % tr.bass.length], 0.125, 0.18);
+      }
+      if (step % 4 === 2) playClap(0.09);
+      const note = tr.melody[step];
+      if (note) playLead(note, 0.044, 0.16, "sawtooth");
+    } else if (tr.kind === "zither") {
+      playPluck(tr.notes[mIdx % tr.notes.length]);
+    } else if (tr.kind === "lofi") {
+      playLofiChord(tr.chords[mIdx % tr.chords.length]);
+    } else if (tr.kind === "flute") {
+      playFlute(tr.notes[mIdx % tr.notes.length]);
+    }
+    mIdx++;
+  }
+
   function startMusicEngine() {
     stopMusicEngine();
     ensureAudioCtx();
@@ -204,32 +437,16 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       customAudioEl.play().catch(() => {});
       return;
     }
-    const tr = TRACKS[currentTrack];
+    const tr = TRACKS[currentTrack] || TRACKS.nammobinhan;
     mIdx = 0;
-    if (currentTrack === "zither") {
-      playPluck(tr.notes[0]);
-      musicTimer = setInterval(() => {
-        mIdx = (mIdx + 1) % tr.notes.length;
-        playPluck(tr.notes[mIdx]);
-      }, tr.tempo);
-    } else if (currentTrack === "lofi") {
-      startVinylNoise();
-      playLofiChord(tr.chords[0]);
-      musicTimer = setInterval(() => {
-        mIdx = (mIdx + 1) % tr.chords.length;
-        playLofiChord(tr.chords[mIdx]);
-      }, tr.tempo);
-    } else if (currentTrack === "flute") {
-      playFlute(tr.notes[0]);
-      musicTimer = setInterval(() => {
-        mIdx = (mIdx + 1) % tr.notes.length;
-        playFlute(tr.notes[mIdx]);
-      }, tr.tempo);
-    }
+    if (tr.kind === "lofi") startVinylNoise();
+    stepTrack(tr);
+    musicTimer = setInterval(() => stepTrack(tr), tr.tempo);
   }
 
   function getTrackLabel() {
-    return currentTrack === "custom" ? (customAudioEl.dataset.label || "Nhạc nền") : TRACKS[currentTrack].name;
+    if (currentTrack === "custom") return customAudioEl.dataset.label || "Nhạc nền";
+    return (TRACKS[currentTrack] && TRACKS[currentTrack].name) || "Năm Mới Bình An";
   }
 
   function syncAudioUI() {
@@ -245,21 +462,90 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     if (window.lucide) window.lucide.createIcons();
   }
 
-  function setCustomAudioSource(url, label) {
-    if (!url) return;
-    const isSame = customAudioEl.getAttribute("data-src-url") === url;
-    if (isSame) {
-      if (label) customAudioEl.dataset.label = label;
-      syncAudioUI();
-      return;
-    }
-    const wasPlaying = audioOn && currentTrack === "custom";
-    customAudioEl.src = url;
-    customAudioEl.setAttribute("data-src-url", url);
-    customAudioEl.dataset.label = label || "Nhạc nền";
-    customAudioEl.load();
-    if (wasPlaying) customAudioEl.play().catch(() => {});
+  function setTrack(trackKey, { fromUser = true, autoPlay = true } = {}) {
+    const valid = TRACK_ORDER.includes(trackKey) ? trackKey : "custom";
+    currentTrack = valid;
+    if (fromUser) userSwitchedTrack = true;
+    if (autoPlay && audioOn) startMusicEngine();
     syncAudioUI();
+  }
+
+  function applyDefaultAudioConfig({ audioUrl, audioTitle, defaultTrack }) {
+    const nextUrl = audioUrl || DEFAULT_AUDIO_URL;
+    const nextLabel = audioTitle || (audioUrl ? "Nhạc xuân" : "ptalove");
+    const isSame = customAudioEl.getAttribute("data-src-url") === nextUrl;
+    if (!isSame && !customAudioEl.dataset.blobUrl) {
+      const wasPlayingCustom = audioOn && currentTrack === "custom";
+      customAudioEl.src = nextUrl;
+      customAudioEl.setAttribute("data-src-url", nextUrl);
+      customAudioEl.load();
+      if (wasPlayingCustom) customAudioEl.play().catch(() => {});
+    }
+    if (!customAudioEl.dataset.blobUrl) customAudioEl.dataset.label = nextLabel;
+
+    if (!userSwitchedTrack && defaultTrack && TRACK_ORDER.includes(defaultTrack)) {
+      const changed = currentTrack !== defaultTrack;
+      currentTrack = defaultTrack;
+      if (changed && audioOn) startMusicEngine();
+    }
+    syncAudioUI();
+  }
+
+  function bindAutoplayUnlock() {
+    if (unlockBound) return;
+    unlockBound = true;
+    const events = ["pointerdown", "touchstart", "click", "keydown", "wheel"];
+    const unlock = () => {
+      if (userPausedAudio || audioOn) {
+        events.forEach((ev) => window.removeEventListener(ev, unlock, true));
+        unlockBound = false;
+        return;
+      }
+      if (currentTrack === "custom") {
+        customAudioEl.volume = musicVol;
+        ensureAudioCtx();
+        customAudioEl.play().then(() => {
+          audioOn = true;
+          syncAudioUI();
+        }).catch(() => {});
+      } else {
+        audioOn = true;
+        startMusicEngine();
+        syncAudioUI();
+      }
+      if (audioOn) {
+        events.forEach((ev) => window.removeEventListener(ev, unlock, true));
+        unlockBound = false;
+      }
+    };
+    events.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
+  }
+
+  function tryAutoplay() {
+    if (userPausedAudio || audioOn) return;
+    if (currentTrack === "custom") {
+      customAudioEl.volume = musicVol;
+      const p = customAudioEl.play();
+      if (p && typeof p.then === "function") {
+        p.then(() => {
+          audioOn = true;
+          syncAudioUI();
+        }).catch(() => {
+          bindAutoplayUnlock();
+        });
+      } else {
+        bindAutoplayUnlock();
+      }
+    } else {
+      ensureAudioCtx();
+      if (audioCtx && audioCtx.state === "running") {
+        audioOn = true;
+        startMusicEngine();
+        syncAudioUI();
+      } else {
+        bindAutoplayUnlock();
+      }
+    }
   }
 
   function playCustomTetAudio() {
@@ -277,28 +563,14 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     }
   }
 
-  function tryAutoplay() {
-    if (userPausedAudio || audioOn) return;
-    customAudioEl.volume = musicVol;
-    customAudioEl.play().then(() => {
-      audioOn = true;
-      currentTrack = "custom";
-      syncAudioUI();
-    }).catch(() => {
-      const unlock = () => {
-        if (userPausedAudio || audioOn) return;
-        customAudioEl.volume = musicVol;
-        customAudioEl.play().then(() => {
-          audioOn = true;
-          currentTrack = "custom";
-          syncAudioUI();
-        }).catch(() => {});
-        window.removeEventListener("pointerdown", unlock);
-        window.removeEventListener("keydown", unlock);
-      };
-      window.addEventListener("pointerdown", unlock, { once: true });
-      window.addEventListener("keydown", unlock, { once: true });
-    });
+  function previewTrack(trackKey) {
+    currentTrack = TRACK_ORDER.includes(trackKey) ? trackKey : "custom";
+    userSwitchedTrack = true;
+    userPausedAudio = false;
+    audioOn = true;
+    startMusicEngine();
+    syncAudioUI();
+    showToast(`♪ Đang nghe thử: ${getTrackLabel()}`);
   }
 
   function bindUI() {
@@ -321,6 +593,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     document.getElementById("btn-next-track").addEventListener("click", () => {
       const idx = TRACK_ORDER.indexOf(currentTrack);
       currentTrack = TRACK_ORDER[(idx + 1) % TRACK_ORDER.length];
+      userSwitchedTrack = true;
       if (audioOn) startMusicEngine();
       syncAudioUI();
       showToast(`♪ ${getTrackLabel()}`);
@@ -338,6 +611,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     document.querySelectorAll(".track-chip[data-track]").forEach((chip) => {
       chip.addEventListener("click", () => {
         currentTrack = chip.dataset.track;
+        userSwitchedTrack = true;
         audioOn = true;
         userPausedAudio = false;
         startMusicEngine();
@@ -365,6 +639,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       customAudioEl.currentTime = 0;
       customAudioEl.load();
       currentTrack = "custom";
+      userSwitchedTrack = true;
       audioOn = true;
       userPausedAudio = false;
       syncAudioUI();
@@ -397,7 +672,9 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     tryAutoplay,
     ensureAudioCtx,
     playUiSfx,
-    setCustomAudioSource,
+    setTrack,
+    previewTrack,
+    applyDefaultAudioConfig,
     isPlaying: () => audioOn,
   };
 }
