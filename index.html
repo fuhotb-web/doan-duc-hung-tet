@@ -23,7 +23,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&family=Caveat:wght@600;700&family=Cormorant+Garamond:ital,wght@0,600;0,700;1,600;1,700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles/main.css?v=7" />
+  <link rel="stylesheet" href="styles/main.css?v=8" />
 </head>
 <body>
   <div id="photo-bg"></div>
@@ -89,6 +89,9 @@
       </defs>
     </svg>
   </div>
+
+  <!-- Hanging Wish Envelopes on Blossom Branches -->
+  <div id="branch-wishes" aria-hidden="false"></div>
 
   <!-- FULL-BLEED OPEN STAGE -->
   <div id="app">
@@ -185,12 +188,20 @@
             <div class="cta-row">
               <button type="button" id="btn-open-wishes" class="wish-cta-btn">
                 <i data-lucide="message-square-heart" class="w-3.5 h-3.5"></i>
-                <span>Sổ lời chúc</span>
+                <span>Lời chúc</span>
                 <span id="wish-count-badge" class="wish-count-badge">0</span>
               </button>
               <button type="button" id="btn-open-fortune" class="wish-cta-btn">
                 <i data-lucide="wand-sparkles" class="w-3.5 h-3.5"></i>
                 <span>Bốc quẻ</span>
+              </button>
+              <button type="button" id="btn-open-card" class="wish-cta-btn">
+                <i data-lucide="image-plus" class="w-3.5 h-3.5"></i>
+                <span>Thiệp Tết</span>
+              </button>
+              <button type="button" id="btn-open-game" class="wish-cta-btn">
+                <i data-lucide="gamepad-2" class="w-3.5 h-3.5"></i>
+                <span>Chơi</span>
               </button>
             </div>
             <div class="stats-row">
@@ -348,6 +359,64 @@
           <span>Hiệu ứng (pháo hoa, lì xì, tab)</span><span id="lbl-sfx-vol">55%</span>
         </div>
         <input id="rng-sfx" type="range" min="0" max="100" value="55" class="tet-range" />
+      </div>
+    </div>
+  </div>
+
+  <!-- Greeting Card Generator Modal -->
+  <div id="card-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width: 370px;">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-amber-400/20">
+        <div>
+          <h2 class="text-sm font-bold text-amber-200">Tạo thiệp chúc Tết PNG</h2>
+          <p class="text-[10.5px] text-amber-100/65">Cá nhân hóa tên, lời chúc &amp; tải về gửi bạn bè</p>
+        </div>
+        <button type="button" data-close="card-modal" class="p-1.5 rounded-full hover:bg-white/10 text-amber-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-4 space-y-2.5">
+        <input id="card-to-name" type="text" maxlength="40" class="tet-input" placeholder="Gửi tặng (tên người nhận)..." />
+        <input id="card-from-name" type="text" maxlength="40" class="tet-input" placeholder="Từ (tên của bạn)..." />
+        <textarea id="card-message" rows="2" maxlength="180" class="tet-input resize-none" placeholder="Lời chúc năm mới Đinh Mùi 2027...">Chúc năm mới Đinh Mùi 2027 An Khang Thịnh Vượng, Vạn Sự Như Ý!</textarea>
+        <div class="grid grid-cols-3 gap-1.5">
+          <button type="button" class="track-chip is-active" data-card-theme="imperial">Đỏ hoàng kim</button>
+          <button type="button" class="track-chip" data-card-theme="blossom">Hồng đào</button>
+          <button type="button" class="track-chip" data-card-theme="minimal">Tối giản</button>
+        </div>
+        <button type="button" id="btn-download-card" class="w-full py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-300 to-amber-500 text-[#3b070c]">
+          Tải ảnh thiệp (.PNG)
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Lixi Catch Mini-Game Modal -->
+  <div id="game-modal" class="modal-backdrop hidden">
+    <div class="modal-sheet" style="max-width: 390px;">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-amber-400/20">
+        <div>
+          <h2 class="text-sm font-bold text-amber-200">Hứng bao lì xì rơi (15s)</h2>
+          <p class="text-[10.5px] text-amber-100/65">Đỏ +1 · Vàng +3 · Né pháo đen -2</p>
+        </div>
+        <button type="button" data-close="game-modal" class="p-1.5 rounded-full hover:bg-white/10 text-amber-200">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-3.5 space-y-2.5 overflow-y-auto">
+        <div class="flex items-center justify-between gap-2 text-xs font-bold text-amber-200">
+          <span>Điểm: <b id="game-score">0</b></span>
+          <input id="game-player-name" type="text" maxlength="40" class="tet-input" style="width:150px;padding:4px 8px;font-size:11px;" placeholder="Tên lên BXH..." />
+          <span>⏱ <b id="game-time">15s</b></span>
+        </div>
+        <canvas id="game-canvas" width="360" height="250"></canvas>
+        <button type="button" id="btn-start-game" class="w-full py-2 rounded-xl text-xs font-bold bg-gradient-to-r from-amber-300 to-amber-500 text-[#3b070c]">
+          Bắt đầu chơi (15s)
+        </button>
+        <div>
+          <p class="text-[10.5px] font-semibold text-amber-200/85 mb-1">🏆 Bảng xếp hạng</p>
+          <div id="game-leaderboard" class="space-y-1 max-h-36 overflow-y-auto"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -627,6 +696,18 @@
           </div>
         </div>
 
+        <!-- Admin Change Password -->
+        <div class="p-2.5 rounded-2xl bg-black/25 border border-amber-400/20 space-y-2 mt-2">
+          <p class="text-[10.5px] font-semibold text-amber-200/90">Đổi mật khẩu Admin</p>
+          <div class="grid grid-cols-2 gap-1.5">
+            <input id="f-new-pw" type="password" minlength="6" class="tet-input" style="padding:5px 8px;font-size:11px;" placeholder="Mật khẩu mới (≥6 ký tự)" autocomplete="new-password" />
+            <input id="f-confirm-pw" type="password" minlength="6" class="tet-input" style="padding:5px 8px;font-size:11px;" placeholder="Nhập lại mật khẩu" autocomplete="new-password" />
+          </div>
+          <button type="button" id="btn-change-pw" class="w-full py-1.5 rounded-lg text-[11px] font-bold border border-amber-300/45 text-amber-200 hover:bg-amber-400/15">
+            Cập nhật mật khẩu
+          </button>
+        </div>
+
         <!-- Admin Memories Editor -->
         <div class="p-2.5 rounded-2xl bg-black/25 border border-amber-400/20 space-y-2 mt-2">
           <div class="flex items-center justify-between">
@@ -653,6 +734,6 @@
     </span>
   </div>
 
-  <script type="module" src="js/app.js?v=7"></script>
+  <script type="module" src="js/app.js?v=8"></script>
 </body>
 </html>
