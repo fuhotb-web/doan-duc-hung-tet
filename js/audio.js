@@ -1,80 +1,25 @@
 import { DEFAULT_AUDIO_URL } from "./config.js";
 
-export const TRACKS = {
-  nammobinhan: {
-    name: "Năm Mới Bình An",
-    short: "Năm Mới Bình An",
-    kind: "bell-pad",
-    tempo: 620,
-    melody: [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25],
-    chords: [
-      [261.63, 329.63, 392.0],
-      [220.0, 261.63, 329.63],
-      [174.61, 220.0, 261.63],
-      [196.0, 246.94, 293.66],
-    ],
-  },
-  tetbinhan: {
-    name: "Tết Bình An",
-    short: "Tết Bình An",
-    kind: "musicbox",
-    tempo: 540,
-    melody: [659.25, 783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 523.25, 587.33, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25],
-    bass: [130.81, 146.83, 164.81, 196.0],
-  },
-  xuanremix: {
-    name: "Xuân Remix (EDM Tết)",
-    short: "Xuân Remix",
-    kind: "edm",
-    tempo: 238, // ~126 BPM 8th-note groove
-    melody: [523.25, 0, 659.25, 783.99, 880.0, 783.99, 659.25, 587.33, 523.25, 0, 783.99, 1046.5, 880.0, 783.99, 659.25, 0],
-    bass: [65.41, 65.41, 73.42, 73.42, 87.31, 87.31, 98.0, 98.0],
-  },
-  giaothuaremix: {
-    name: "Giao Thừa Remix (Vinahouse)",
-    short: "Giao Thừa Remix",
-    kind: "vinahouse",
-    tempo: 224, // ~134 BPM 8th-note bounce
-    melody: [783.99, 880.0, 1046.5, 880.0, 783.99, 659.25, 783.99, 0, 1046.5, 987.77, 880.0, 783.99, 659.25, 587.33, 659.25, 783.99],
-    bass: [110.0, 110.0, 87.31, 87.31, 98.0, 98.0, 65.41, 65.41],
-  },
-  zither: {
-    name: "Khúc Xuân Đàn Tranh",
-    short: "Đàn tranh",
-    kind: "zither",
-    tempo: 720,
-    notes: [523.25, 587.33, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25],
-  },
-  lofi: {
-    name: "Đêm Giao Thừa Lo-fi",
-    short: "Lo-fi xuân",
-    kind: "lofi",
-    tempo: 1380,
-    chords: [
-      [261.63, 329.63, 392.0, 493.88],
-      [220.0, 261.63, 329.63, 392.0],
-      [174.61, 220.0, 261.63, 329.63],
-      [196.0, 246.94, 293.66, 392.0],
-    ],
-  },
-  flute: {
-    name: "Sáo Trúc Bình An",
-    short: "Sáo trúc",
-    kind: "flute",
-    tempo: 1120,
-    notes: [392.0, 440.0, 523.25, 587.33, 523.25, 440.0, 392.0, 329.63],
-  },
+export const BUILTIN_TRACK = {
+  key: "nammobinhan",
+  name: "Năm Mới Bình An",
+  kind: "bell-pad",
+  tempo: 620,
+  melody: [523.25, 659.25, 783.99, 659.25, 880.0, 783.99, 659.25, 587.33, 523.25, 587.33, 659.25, 783.99, 1046.5, 880.0, 783.99, 659.25],
+  chords: [
+    [261.63, 329.63, 392.0],
+    [220.0, 261.63, 329.63],
+    [174.61, 220.0, 261.63],
+    [196.0, 246.94, 293.66],
+  ],
 };
 
-export const TRACK_ORDER = [
-  "custom",
-  "nammobinhan",
-  "tetbinhan",
-  "xuanremix",
-  "giaothuaremix",
-  "zither",
-  "lofi",
-  "flute",
+export const VISUALIZER_STYLES = [
+  { key: "bars",   label: "Cột sóng (5 cột)" },
+  { key: "mirror", label: "Sóng đối xứng" },
+  { key: "wave",   label: "Sóng mềm (Line)" },
+  { key: "dots",   label: "Hạt ánh sáng" },
+  { key: "pulse",  label: "Hào quang avatar" },
 ];
 
 export function createAudioEngine({ showToast, pulseBranches }) {
@@ -82,9 +27,9 @@ export function createAudioEngine({ showToast, pulseBranches }) {
   let masterGain = null;
   let analyser = null;
   let freqData = null;
+  let timeData = null;
   let mediaSrcConnected = false;
   let vizRaf = null;
-  let noiseBuf = null;
   let musicTimer = null;
   let mIdx = 0;
   let musicVol = 0.7;
@@ -92,16 +37,34 @@ export function createAudioEngine({ showToast, pulseBranches }) {
   let audioOn = false;
   let userPausedAudio = false;
   let userSwitchedTrack = false;
-  let currentTrack = "custom";
-  let vinylNode = null;
-  let vinylGain = null;
   let unlockBound = false;
+
+  // Dynamic playlist: built-in "Năm Mới Bình An" + admin tracks from Supabase
+  let savedTracks = []; // [{ id, title, url }]
+  let currentTrack = "nammobinhan"; // "nammobinhan" | "track:<id>" | "local"
+  let visualizerStyle = "bars";
 
   const customAudioEl = new Audio(DEFAULT_AUDIO_URL);
   customAudioEl.loop = true;
   customAudioEl.preload = "auto";
+  customAudioEl.crossOrigin = "anonymous";
   customAudioEl.dataset.label = "ptalove";
   customAudioEl.setAttribute("data-src-url", DEFAULT_AUDIO_URL);
+
+  function getPlaylistOrder() {
+    const order = ["nammobinhan"];
+    for (const t of savedTracks) {
+      order.push(`track:${t.id}`);
+    }
+    if (customAudioEl.dataset.blobUrl) order.push("local");
+    return order;
+  }
+
+  function findSavedTrack(key) {
+    if (!key || !key.startsWith("track:")) return null;
+    const id = key.slice(6);
+    return savedTracks.find((t) => String(t.id) === String(id)) || null;
+  }
 
   function ensureAudioCtx() {
     if (!audioCtx) {
@@ -111,16 +74,11 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       analyser.fftSize = 64;
       analyser.smoothingTimeConstant = 0.78;
       freqData = new Uint8Array(analyser.frequencyBinCount);
+      timeData = new Uint8Array(analyser.fftSize);
       masterGain.connect(analyser);
       analyser.connect(audioCtx.destination);
     }
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
-    if (!noiseBuf && audioCtx) {
-      const len = Math.floor(audioCtx.sampleRate * 0.25);
-      noiseBuf = audioCtx.createBuffer(1, len, audioCtx.sampleRate);
-      const d = noiseBuf.getChannelData(0);
-      for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
-    }
     if (!vizRaf) startVisualizerLoop();
     return audioCtx;
   }
@@ -134,175 +92,124 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     try {
       const srcUrl = customAudioEl.getAttribute("data-src-url") || customAudioEl.src || "";
       const isCrossOrigin = /^https?:\/\//i.test(srcUrl) && !srcUrl.startsWith(window.location.origin);
-      if (isCrossOrigin) return;
+      if (isCrossOrigin && !customAudioEl.crossOrigin) return;
       const srcNode = audioCtx.createMediaElementSource(customAudioEl);
       srcNode.connect(masterGain);
       mediaSrcConnected = true;
     } catch {}
   }
 
+  function drawWaveCanvas(canvas, energy, useFallback) {
+    if (!canvas) return;
+    const ctx = canvas.getContext("2d");
+    if (!ctx) return;
+    const w = canvas.width;
+    const h = canvas.height;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.beginPath();
+    ctx.lineWidth = 2.4;
+    const grad = ctx.createLinearGradient(0, 0, w, 0);
+    grad.addColorStop(0, "#fde68a");
+    grad.addColorStop(0.5, "#fef9c3");
+    grad.addColorStop(1, "#f59e0b");
+    ctx.strokeStyle = grad;
+
+    const mid = h / 2;
+    if (useFallback || !timeData) {
+      const t = performance.now() / 160;
+      const amp = audioOn ? (4 + energy * 10) : 2;
+      for (let x = 0; x <= w; x += 2) {
+        const y = mid + Math.sin(x * 0.22 + t) * amp * Math.sin((x / w) * Math.PI);
+        if (x === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    } else {
+      analyser.getByteTimeDomainData(timeData);
+      const step = w / (timeData.length - 1);
+      for (let i = 0; i < timeData.length; i++) {
+        const v = (timeData[i] - 128) / 128;
+        const x = i * step;
+        const y = mid + v * (h * 0.44);
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      }
+    }
+    ctx.stroke();
+  }
+
   function startVisualizerLoop() {
     const loop = () => {
       vizRaf = requestAnimationFrame(loop);
+      const barsWrap = document.getElementById("eq-bars");
+      const waveCanvas = document.getElementById("eq-wave");
       const bars = document.querySelectorAll("#eq-bars .eq-bar");
       const avatarWrap = document.querySelector(".hero-avatar-wrap");
-      if (!audioOn || !analyser || !freqData) {
-        bars.forEach((b) => { b.style.height = ""; });
+
+      if (barsWrap) barsWrap.dataset.style = visualizerStyle;
+      if (waveCanvas) waveCanvas.classList.toggle("hidden", visualizerStyle !== "wave");
+      if (barsWrap) barsWrap.classList.toggle("hidden", visualizerStyle === "wave");
+
+      if (!audioOn) {
+        bars.forEach((b) => { b.style.height = ""; b.style.transform = ""; b.style.opacity = ""; });
+        if (waveCanvas) drawWaveCanvas(waveCanvas, 0, true);
         if (avatarWrap) avatarWrap.style.boxShadow = "";
         return;
       }
-      analyser.getByteFrequencyData(freqData);
+
       let energy = 0;
-      for (let i = 0; i < 6; i++) energy += freqData[i] || 0;
-      energy = energy / (6 * 255);
-
-      const useFallback = energy < 0.01 && currentTrack === "custom";
-      if (useFallback) {
-        const t = performance.now() / 180;
-        bars.forEach((b, i) => {
-          const h = 5 + Math.abs(Math.sin(t + i * 0.9)) * 10;
-          b.style.height = `${h.toFixed(1)}px`;
-        });
-        if (avatarWrap) avatarWrap.style.boxShadow = "";
-        return;
+      if (analyser && freqData) {
+        analyser.getByteFrequencyData(freqData);
+        for (let i = 0; i < 6; i++) energy += freqData[i] || 0;
+        energy = energy / (6 * 255);
       }
 
-      bars.forEach((b, i) => {
-        const val = (freqData[i * 2 + 1] || freqData[i] || 0) / 255;
-        const h = Math.max(4, Math.min(16, 4 + val * 14));
-        b.style.height = `${h.toFixed(1)}px`;
-      });
+      const isMedia = currentTrack !== "nammobinhan";
+      const useFallback = energy < 0.01 && isMedia;
+      const t = performance.now() / 160;
+      if (useFallback) energy = 0.25 + 0.2 * Math.abs(Math.sin(t));
+
+      if (visualizerStyle === "wave") {
+        drawWaveCanvas(waveCanvas, energy, useFallback);
+      } else {
+        bars.forEach((b, i) => {
+          const val = useFallback
+            ? (0.28 + 0.65 * Math.abs(Math.sin(t + i * 0.85)))
+            : ((freqData && freqData[i * 2 + 1]) || (freqData && freqData[i]) || 0) / 255;
+
+          if (visualizerStyle === "dots") {
+            const sc = 0.75 + val * 0.9;
+            b.style.height = "6px";
+            b.style.transform = `scale(${sc.toFixed(2)})`;
+            b.style.opacity = (0.5 + val * 0.5).toFixed(2);
+          } else if (visualizerStyle === "mirror") {
+            const h = Math.max(4, Math.min(18, 4 + val * 14));
+            b.style.height = `${h.toFixed(1)}px`;
+            b.style.transform = "";
+            b.style.opacity = "1";
+          } else if (visualizerStyle === "pulse") {
+            const h = Math.max(4, Math.min(10, 4 + val * 6));
+            b.style.height = `${h.toFixed(1)}px`;
+            b.style.transform = "";
+            b.style.opacity = (0.45 + val * 0.45).toFixed(2);
+          } else {
+            // classic bars
+            const h = Math.max(4, Math.min(16, 4 + val * 14));
+            b.style.height = `${h.toFixed(1)}px`;
+            b.style.transform = "";
+            b.style.opacity = "1";
+          }
+        });
+      }
+
       if (avatarWrap) {
-        const glow = Math.round(36 + energy * 48);
-        const alpha = (0.38 + energy * 0.48).toFixed(2);
+        const boost = visualizerStyle === "pulse" ? 80 : 48;
+        const glow = Math.round(36 + energy * boost);
+        const alpha = (0.38 + energy * (visualizerStyle === "pulse" ? 0.58 : 0.42)).toFixed(2);
         avatarWrap.style.boxShadow = `0 0 ${glow}px rgba(251, 191, 36, ${alpha}), 0 14px 32px rgba(0, 0, 0, 0.5)`;
       }
     };
     vizRaf = requestAnimationFrame(loop);
-  }
-
-  function stopVinylNoise() {
-    try {
-      if (vinylNode) {
-        vinylNode.stop();
-        vinylNode.disconnect();
-      }
-    } catch {}
-    vinylNode = null;
-    vinylGain = null;
-  }
-
-  function startVinylNoise() {
-    stopVinylNoise();
-    const ctxA = ensureAudioCtx();
-    const bufSize = ctxA.sampleRate * 2;
-    const buf = ctxA.createBuffer(1, bufSize, ctxA.sampleRate);
-    const data = buf.getChannelData(0);
-    for (let i = 0; i < bufSize; i++) {
-      data[i] = Math.random() > 0.996 ? (Math.random() - 0.5) * 0.45 : (Math.random() - 0.5) * 0.014;
-    }
-    vinylNode = ctxA.createBufferSource();
-    vinylNode.buffer = buf;
-    vinylNode.loop = true;
-    vinylGain = ctxA.createGain();
-    vinylGain.gain.value = 0.08 * musicVol;
-    vinylNode.connect(vinylGain);
-    vinylGain.connect(getOutNode());
-    vinylNode.start();
-  }
-
-  function playKick(volScale = 0.22, startFreq = 150) {
-    if (!audioCtx || musicVol <= 0.01) return;
-    const t = audioCtx.currentTime;
-    const o = audioCtx.createOscillator();
-    const g = audioCtx.createGain();
-    o.type = "sine";
-    o.frequency.setValueAtTime(startFreq, t);
-    o.frequency.exponentialRampToValueAtTime(42, t + 0.14);
-    g.gain.setValueAtTime(volScale * musicVol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
-    o.connect(g);
-    g.connect(getOutNode());
-    o.start(t);
-    o.stop(t + 0.19);
-  }
-
-  function playHat(volScale = 0.045, decay = 0.045) {
-    if (!audioCtx || !noiseBuf || musicVol <= 0.01) return;
-    const t = audioCtx.currentTime;
-    const src = audioCtx.createBufferSource();
-    src.buffer = noiseBuf;
-    const hp = audioCtx.createBiquadFilter();
-    hp.type = "highpass";
-    hp.frequency.value = 6800;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(volScale * musicVol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + decay);
-    src.connect(hp);
-    hp.connect(g);
-    g.connect(getOutNode());
-    src.start(t);
-    src.stop(t + decay + 0.01);
-  }
-
-  function playClap(volScale = 0.08) {
-    if (!audioCtx || !noiseBuf || musicVol <= 0.01) return;
-    const t = audioCtx.currentTime;
-    const src = audioCtx.createBufferSource();
-    src.buffer = noiseBuf;
-    const bp = audioCtx.createBiquadFilter();
-    bp.type = "bandpass";
-    bp.frequency.value = 1800;
-    bp.Q.value = 1.2;
-    const g = audioCtx.createGain();
-    g.gain.setValueAtTime(volScale * musicVol, t);
-    g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
-    src.connect(bp);
-    bp.connect(g);
-    g.connect(getOutNode());
-    src.start(t);
-    src.stop(t + 0.12);
-  }
-
-  function playSynthBass(freq, volScale = 0.09, dur = 0.18) {
-    if (!audioCtx || musicVol <= 0.01 || !freq) return;
-    const t = audioCtx.currentTime;
-    const o = audioCtx.createOscillator();
-    const flt = audioCtx.createBiquadFilter();
-    const g = audioCtx.createGain();
-    o.type = "sawtooth";
-    o.frequency.value = freq;
-    flt.type = "lowpass";
-    flt.frequency.setValueAtTime(420, t);
-    flt.frequency.exponentialRampToValueAtTime(160, t + dur);
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(volScale * musicVol, t + 0.015);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(flt);
-    flt.connect(g);
-    g.connect(getOutNode());
-    o.start(t);
-    o.stop(t + dur + 0.02);
-  }
-
-  function playLead(freq, volScale = 0.055, dur = 0.19, type = "sawtooth") {
-    if (!audioCtx || musicVol <= 0.01 || !freq) return;
-    const t = audioCtx.currentTime;
-    const o = audioCtx.createOscillator();
-    const flt = audioCtx.createBiquadFilter();
-    const g = audioCtx.createGain();
-    o.type = type;
-    o.frequency.value = freq;
-    flt.type = "lowpass";
-    flt.frequency.value = 2600;
-    g.gain.setValueAtTime(0.001, t);
-    g.gain.linearRampToValueAtTime(volScale * musicVol, t + 0.012);
-    g.gain.exponentialRampToValueAtTime(0.001, t + dur);
-    o.connect(flt);
-    flt.connect(g);
-    g.connect(getOutNode());
-    o.start(t);
-    o.stop(t + dur + 0.02);
   }
 
   function playBell(freq, volScale = 0.06, dur = 1.05) {
@@ -311,11 +218,11 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     const o1 = audioCtx.createOscillator();
     const o2 = audioCtx.createOscillator();
     const g = audioCtx.createGain();
+    const g2 = audioCtx.createGain();
     o1.type = "sine";
     o2.type = "triangle";
     o1.frequency.value = freq;
     o2.frequency.value = freq * 2;
-    const g2 = audioCtx.createGain();
     g2.gain.value = 0.22;
     g.gain.setValueAtTime(0.001, t);
     g.gain.exponentialRampToValueAtTime(volScale * musicVol, t + 0.015);
@@ -330,23 +237,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     o2.stop(t + dur + 0.05);
   }
 
-  function playPluck(freq) {
-    if (!audioCtx || musicVol <= 0.01) return;
-    const osc = audioCtx.createOscillator();
-    const gain = audioCtx.createGain();
-    osc.type = "triangle";
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.001, audioCtx.currentTime);
-    gain.gain.exponentialRampToValueAtTime(0.075 * musicVol, audioCtx.currentTime + 0.022);
-    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.05);
-    osc.connect(gain);
-    gain.connect(getOutNode());
-    osc.start();
-    osc.stop(audioCtx.currentTime + 1.1);
-    if (pulseBranches) pulseBranches(null, 2);
-  }
-
-  function playLofiChord(freqs, volScale = 0.026, dur = 1.32) {
+  function playPadChord(freqs, volScale = 0.024, dur = 2.4) {
     if (!audioCtx || musicVol <= 0.01) return;
     const t = audioCtx.currentTime;
     freqs.forEach((f) => {
@@ -369,31 +260,6 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     if (pulseBranches) pulseBranches(null, 1);
   }
 
-  function playFlute(freq) {
-    if (!audioCtx || musicVol <= 0.01) return;
-    const t = audioCtx.currentTime;
-    const osc = audioCtx.createOscillator();
-    const lfo = audioCtx.createOscillator();
-    const lfoGain = audioCtx.createGain();
-    const gain = audioCtx.createGain();
-    osc.type = "sine";
-    osc.frequency.value = freq;
-    lfo.frequency.value = 5.2;
-    lfoGain.gain.value = 3.2;
-    lfo.connect(lfoGain);
-    lfoGain.connect(osc.frequency);
-    gain.gain.setValueAtTime(0.001, t);
-    gain.gain.linearRampToValueAtTime(0.058 * musicVol, t + 0.18);
-    gain.gain.exponentialRampToValueAtTime(0.001, t + 1.08);
-    osc.connect(gain);
-    gain.connect(getOutNode());
-    osc.start(t);
-    lfo.start(t);
-    osc.stop(t + 1.12);
-    lfo.stop(t + 1.12);
-    if (pulseBranches) pulseBranches(null, 1);
-  }
-
   function playUiSfx(kind) {
     if (!audioCtx || sfxVol <= 0.01) return;
     const t = audioCtx.currentTime;
@@ -406,7 +272,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       g.gain.setValueAtTime(0.032 * sfxVol, t);
       g.gain.exponentialRampToValueAtTime(0.0008, t + 0.055);
       o.connect(g);
-      g.connect(audioCtx.destination);
+      g.connect(getOutNode());
       o.start(t);
       o.stop(t + 0.06);
     } else if (kind === "lixi") {
@@ -419,7 +285,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
         g.gain.exponentialRampToValueAtTime(0.055 * sfxVol, t + i * 0.055 + 0.02);
         g.gain.exponentialRampToValueAtTime(0.0008, t + i * 0.055 + 0.52);
         o.connect(g);
-        g.connect(audioCtx.destination);
+        g.connect(getOutNode());
         o.start(t + i * 0.055);
         o.stop(t + i * 0.055 + 0.55);
       });
@@ -437,7 +303,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       g.gain.value = 0.14 * sfxVol;
       src.connect(flt);
       flt.connect(g);
-      g.connect(audioCtx.destination);
+      g.connect(getOutNode());
       src.start(t);
     }
   }
@@ -445,83 +311,81 @@ export function createAudioEngine({ showToast, pulseBranches }) {
   function stopMusicEngine() {
     clearInterval(musicTimer);
     musicTimer = null;
-    stopVinylNoise();
     customAudioEl.pause();
   }
 
-  function stepTrack(tr) {
-    if (tr.kind === "bell-pad") {
-      const note = tr.melody[mIdx % tr.melody.length];
-      playBell(note, 0.058, 1.25);
-      if (mIdx % 4 === 0) {
-        playLofiChord(tr.chords[Math.floor(mIdx / 4) % tr.chords.length], 0.024, 2.4);
-      }
-    } else if (tr.kind === "musicbox") {
-      const note = tr.melody[mIdx % tr.melody.length];
-      playBell(note, 0.052, 0.95);
-      if (mIdx % 4 === 0) {
-        const b = tr.bass[Math.floor(mIdx / 4) % tr.bass.length];
-        playBell(b * 2, 0.028, 1.4);
-        if (pulseBranches) pulseBranches(null, 1);
-      }
-    } else if (tr.kind === "edm") {
-      const step = mIdx % 16;
-      if (step % 2 === 0) {
-        playKick(0.24, 155);
-        if (pulseBranches && step % 4 === 0) pulseBranches(null, 2);
-      } else {
-        playHat(0.05, 0.05);
-      }
-      if (step % 4 === 2) playClap(0.075);
-      if (step % 2 === 1) {
-        playSynthBass(tr.bass[Math.floor(step / 2) % tr.bass.length], 0.1, 0.2);
-      }
-      const note = tr.melody[step];
-      if (note) playLead(note, 0.048, 0.19, "triangle");
-    } else if (tr.kind === "vinahouse") {
-      const step = mIdx % 16;
-      if (step % 2 === 0) {
-        playKick(0.28, 175);
-        if (pulseBranches && step % 4 === 0) pulseBranches(null, 3);
-      } else {
-        playHat(0.06, 0.055);
-        playSynthBass(tr.bass[Math.floor(step / 2) % tr.bass.length], 0.125, 0.18);
-      }
-      if (step % 4 === 2) playClap(0.09);
-      const note = tr.melody[step];
-      if (note) playLead(note, 0.044, 0.16, "sawtooth");
-    } else if (tr.kind === "zither") {
-      playPluck(tr.notes[mIdx % tr.notes.length]);
-    } else if (tr.kind === "lofi") {
-      playLofiChord(tr.chords[mIdx % tr.chords.length]);
-    } else if (tr.kind === "flute") {
-      playFlute(tr.notes[mIdx % tr.notes.length]);
+  function loadMediaUrl(url, label) {
+    const nextUrl = url || DEFAULT_AUDIO_URL;
+    const prevUrl = customAudioEl.getAttribute("data-src-url") || "";
+    customAudioEl.dataset.label = label || "Nhạc xuân";
+    if (prevUrl !== nextUrl) {
+      customAudioEl.src = nextUrl;
+      customAudioEl.setAttribute("data-src-url", nextUrl);
+      customAudioEl.load();
     }
-    mIdx++;
   }
 
   function startMusicEngine() {
     stopMusicEngine();
     ensureAudioCtx();
-    if (currentTrack === "custom") {
+    if (currentTrack === "nammobinhan") {
+      mIdx = 0;
+      const step = () => {
+        const note = BUILTIN_TRACK.melody[mIdx % BUILTIN_TRACK.melody.length];
+        playBell(note, 0.058, 1.25);
+        if (mIdx % 4 === 0) {
+          playPadChord(BUILTIN_TRACK.chords[Math.floor(mIdx / 4) % BUILTIN_TRACK.chords.length], 0.024, 2.4);
+        }
+        mIdx++;
+      };
+      step();
+      musicTimer = setInterval(step, BUILTIN_TRACK.tempo);
+      return;
+    }
+
+    if (currentTrack === "local" && customAudioEl.dataset.blobUrl) {
       connectCustomMediaToAnalyser();
       customAudioEl.volume = musicVol;
       customAudioEl.play().catch(() => {});
       return;
     }
-    const tr = TRACKS[currentTrack] || TRACKS.nammobinhan;
-    mIdx = 0;
-    if (tr.kind === "lofi") startVinylNoise();
-    stepTrack(tr);
-    musicTimer = setInterval(() => stepTrack(tr), tr.tempo);
+
+    const found = findSavedTrack(currentTrack);
+    if (found) {
+      loadMediaUrl(found.url, found.title);
+      connectCustomMediaToAnalyser();
+      customAudioEl.volume = musicVol;
+      customAudioEl.play().catch(() => {});
+      return;
+    }
+
+    // Fallback to built-in Năm Mới Bình An
+    currentTrack = "nammobinhan";
+    startMusicEngine();
   }
 
-  let displayTitleOverride = "";
-
   function getTrackLabel() {
-    if (displayTitleOverride && currentTrack === "custom") return displayTitleOverride;
-    if (currentTrack === "custom") return customAudioEl.dataset.label || "Nhạc nền";
-    return (TRACKS[currentTrack] && TRACKS[currentTrack].name) || "Năm Mới Bình An";
+    if (currentTrack === "nammobinhan") return BUILTIN_TRACK.name;
+    if (currentTrack === "local") return customAudioEl.dataset.label || "Nhạc từ máy";
+    const found = findSavedTrack(currentTrack);
+    if (found) return found.title;
+    return BUILTIN_TRACK.name;
+  }
+
+  function renderMixerTracks() {
+    const grid = document.getElementById("mixer-track-list");
+    if (!grid) return;
+    const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+    const items = [
+      { key: "nammobinhan", label: BUILTIN_TRACK.name },
+      ...savedTracks.map((t) => ({ key: `track:${t.id}`, label: t.title })),
+    ];
+    if (customAudioEl.dataset.blobUrl) {
+      items.push({ key: "local", label: customAudioEl.dataset.label || "Nhạc từ máy" });
+    }
+    grid.innerHTML = items.map((it) => `
+      <button type="button" class="track-chip truncate ${it.key === currentTrack ? "is-active" : ""}" data-track="${esc(it.key)}" title="${esc(it.label)}">${esc(it.label)}</button>
+    `).join("");
   }
 
   function syncAudioUI() {
@@ -531,41 +395,56 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     if (capsule) capsule.classList.toggle("playing", audioOn);
     if (icon) icon.setAttribute("data-lucide", audioOn ? "pause" : "play");
     if (title) title.textContent = getTrackLabel();
-    document.querySelectorAll(".track-chip[data-track]").forEach((c) => {
-      c.classList.toggle("is-active", c.dataset.track === currentTrack);
-    });
+    renderMixerTracks();
+    const barsWrap = document.getElementById("eq-bars");
+    if (barsWrap) barsWrap.dataset.style = visualizerStyle;
     if (window.lucide) window.lucide.createIcons();
   }
 
+  function setVisualizerStyle(style) {
+    const valid = VISUALIZER_STYLES.some((s) => s.key === style) ? style : "bars";
+    visualizerStyle = valid;
+    syncAudioUI();
+  }
+
+  function setPlaylist(tracksList, { defaultTrack } = {}) {
+    savedTracks = Array.isArray(tracksList) ? tracksList : [];
+    const order = getPlaylistOrder();
+
+    if (!userSwitchedTrack && defaultTrack && order.includes(defaultTrack)) {
+      const changed = currentTrack !== defaultTrack;
+      currentTrack = defaultTrack;
+      if (changed && audioOn) startMusicEngine();
+    } else if (!order.includes(currentTrack)) {
+      currentTrack = savedTracks.length ? `track:${savedTracks[0].id}` : "nammobinhan";
+      if (audioOn) startMusicEngine();
+    }
+    syncAudioUI();
+  }
+
   function setTrack(trackKey, { fromUser = true, autoPlay = true } = {}) {
-    const valid = TRACK_ORDER.includes(trackKey) ? trackKey : "custom";
-    currentTrack = valid;
+    const order = getPlaylistOrder();
+    currentTrack = order.includes(trackKey) ? trackKey : "nammobinhan";
     if (fromUser) userSwitchedTrack = true;
     if (autoPlay && audioOn) startMusicEngine();
     syncAudioUI();
   }
 
-  function applyDefaultAudioConfig({ audioUrl, audioTitle, defaultTrack }) {
-    const nextUrl = audioUrl || DEFAULT_AUDIO_URL;
-    const nextLabel = audioTitle || (audioUrl ? "Nhạc xuân" : "ptalove");
-    const isSame = customAudioEl.getAttribute("data-src-url") === nextUrl;
-    if (!isSame && !customAudioEl.dataset.blobUrl) {
-      const wasPlayingCustom = audioOn && currentTrack === "custom";
-      customAudioEl.src = nextUrl;
-      customAudioEl.setAttribute("data-src-url", nextUrl);
-      customAudioEl.load();
-      if (wasPlayingCustom) customAudioEl.play().catch(() => {});
-    }
-    if (!customAudioEl.dataset.blobUrl) {
-      customAudioEl.dataset.label = nextLabel;
-      displayTitleOverride = audioTitle || "";
-    }
+  function previewTrack(trackKey) {
+    const order = getPlaylistOrder();
+    currentTrack = order.includes(trackKey) ? trackKey : "nammobinhan";
+    userSwitchedTrack = true;
+    userPausedAudio = false;
+    audioOn = true;
+    startMusicEngine();
+    syncAudioUI();
+    showToast(`♪ Đang phát: ${getTrackLabel()}`);
+  }
 
-    if (!userSwitchedTrack && defaultTrack && TRACK_ORDER.includes(defaultTrack)) {
-      const changed = currentTrack !== defaultTrack;
-      currentTrack = defaultTrack;
-      if (changed && audioOn) startMusicEngine();
-    }
+  function unlockAndPlay() {
+    userPausedAudio = false;
+    audioOn = true;
+    startMusicEngine();
     syncAudioUI();
   }
 
@@ -581,29 +460,10 @@ export function createAudioEngine({ showToast, pulseBranches }) {
         return;
       }
       unlockAndPlay();
-      if (audioOn) {
-        events.forEach((ev) => window.removeEventListener(ev, unlock, true));
-        unlockBound = false;
-      }
+      events.forEach((ev) => window.removeEventListener(ev, unlock, true));
+      unlockBound = false;
     };
     events.forEach((ev) => window.addEventListener(ev, unlock, { capture: true, passive: true }));
-  }
-
-  function unlockAndPlay() {
-    userPausedAudio = false;
-    if (currentTrack === "custom") {
-      customAudioEl.volume = musicVol;
-      ensureAudioCtx();
-      connectCustomMediaToAnalyser();
-      customAudioEl.play().then(() => {
-        audioOn = true;
-        syncAudioUI();
-      }).catch(() => {});
-    } else {
-      audioOn = true;
-      startMusicEngine();
-      syncAudioUI();
-    }
   }
 
   function tryAutoplay({ onStarted, onBlocked } = {}) {
@@ -612,21 +472,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       if (onStarted) onStarted();
       return;
     }
-    if (currentTrack === "custom") {
-      customAudioEl.volume = musicVol;
-      const p = customAudioEl.play();
-      if (p && typeof p.then === "function") {
-        p.then(() => {
-          audioOn = true;
-          syncAudioUI();
-          if (onStarted) onStarted();
-        }).catch(() => {
-          bindAutoplayUnlock(onBlocked);
-        });
-      } else {
-        bindAutoplayUnlock(onBlocked);
-      }
-    } else {
+    if (currentTrack === "nammobinhan") {
       ensureAudioCtx();
       if (audioCtx && audioCtx.state === "running") {
         audioOn = true;
@@ -636,32 +482,22 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       } else {
         bindAutoplayUnlock(onBlocked);
       }
+      return;
     }
-  }
 
-  function playCustomTetAudio() {
+    const found = findSavedTrack(currentTrack);
+    if (found) loadMediaUrl(found.url, found.title);
     customAudioEl.volume = musicVol;
     const p = customAudioEl.play();
     if (p && typeof p.then === "function") {
       p.then(() => {
         audioOn = true;
         syncAudioUI();
-      }).catch(() => {
-        audioOn = false;
-        syncAudioUI();
-        showToast("Chạm nút Phát để nghe nhạc vừa tải");
-      });
+        if (onStarted) onStarted();
+      }).catch(() => bindAutoplayUnlock(onBlocked));
+    } else {
+      bindAutoplayUnlock(onBlocked);
     }
-  }
-
-  function previewTrack(trackKey) {
-    currentTrack = TRACK_ORDER.includes(trackKey) ? trackKey : "custom";
-    userSwitchedTrack = true;
-    userPausedAudio = false;
-    audioOn = true;
-    startMusicEngine();
-    syncAudioUI();
-    showToast(`♪ Đang nghe thử: ${getTrackLabel()}`);
   }
 
   function bindUI() {
@@ -682,8 +518,9 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     });
 
     document.getElementById("btn-next-track").addEventListener("click", () => {
-      const idx = TRACK_ORDER.indexOf(currentTrack);
-      currentTrack = TRACK_ORDER[(idx + 1) % TRACK_ORDER.length];
+      const order = getPlaylistOrder();
+      const idx = order.indexOf(currentTrack);
+      currentTrack = order[(idx + 1) % order.length];
       userSwitchedTrack = true;
       if (audioOn) startMusicEngine();
       syncAudioUI();
@@ -699,8 +536,11 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       mixerPopover.classList.remove("is-open");
     });
 
-    document.querySelectorAll(".track-chip[data-track]").forEach((chip) => {
-      chip.addEventListener("click", () => {
+    const listWrap = document.getElementById("mixer-track-list");
+    if (listWrap) {
+      listWrap.addEventListener("click", (e) => {
+        const chip = e.target.closest("[data-track]");
+        if (!chip) return;
         currentTrack = chip.dataset.track;
         userSwitchedTrack = true;
         audioOn = true;
@@ -709,7 +549,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
         syncAudioUI();
         showToast(`♪ ${getTrackLabel()}`);
       });
-    });
+    }
 
     document.getElementById("btn-upload-mp3").addEventListener("click", () => {
       ensureAudioCtx();
@@ -725,21 +565,19 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       stopMusicEngine();
       const blobUrl = URL.createObjectURL(file);
       customAudioEl.src = blobUrl;
+      customAudioEl.setAttribute("data-src-url", blobUrl);
       customAudioEl.dataset.blobUrl = blobUrl;
       customAudioEl.dataset.label = file.name.replace(/\.[^.]+$/, "");
       customAudioEl.currentTime = 0;
       customAudioEl.load();
-      currentTrack = "custom";
+      currentTrack = "local";
       userSwitchedTrack = true;
       audioOn = true;
       userPausedAudio = false;
       syncAudioUI();
       mixerPopover.classList.remove("is-open");
-      if (customAudioEl.readyState >= 2) playCustomTetAudio();
-      else {
-        customAudioEl.addEventListener("canplay", playCustomTetAudio, { once: true });
-        playCustomTetAudio();
-      }
+      customAudioEl.volume = musicVol;
+      customAudioEl.play().catch(() => showToast("Chạm nút Phát để nghe nhạc vừa tải"));
       showToast(`♪ Đang phát: ${customAudioEl.dataset.label}`);
     });
 
@@ -747,7 +585,6 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       musicVol = Number(e.target.value) / 100;
       document.getElementById("lbl-music-vol").textContent = `${e.target.value}%`;
       customAudioEl.volume = musicVol;
-      if (vinylGain) vinylGain.gain.value = 0.08 * musicVol;
     });
 
     document.getElementById("rng-sfx").addEventListener("input", (e) => {
@@ -764,9 +601,11 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     unlockAndPlay,
     ensureAudioCtx,
     playUiSfx,
+    setPlaylist,
     setTrack,
     previewTrack,
-    applyDefaultAudioConfig,
+    setVisualizerStyle,
+    getVisualizerStyle: () => visualizerStyle,
     isPlaying: () => audioOn,
   };
 }
