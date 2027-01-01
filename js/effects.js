@@ -16,7 +16,7 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
   const photoBg = document.getElementById("photo-bg");
 
   let fxOn = true;
-  let blossoms = [], skyLanterns = [], embers = [], rockets = [], sparks = [], burstFlashes = [], cursorDust = [];
+  let blossoms = [], skyLanterns = [], wishLanterns = [], embers = [], rockets = [], sparks = [], burstFlashes = [], cursorDust = [];
   let vw = window.innerWidth, vh = window.innerHeight;
   let dpr = Math.min(window.devicePixelRatio || 1, 1.5);
   let tickNum = 0;
@@ -63,9 +63,13 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
     }));
   }
 
-  function launchRocket(tx, ty) {
+  function launchRocket(tx, ty, shape = null) {
     if (!fxOn) return;
-    const scheme = FW_SCHEMES[Math.floor(Math.random() * FW_SCHEMES.length)];
+    const scheme = shape === "heart"
+      ? ["#fff1f2", "#fb7185", "#f43f5e", "#fda4af"]
+      : shape === "mai"
+        ? ["#fffef2", "#fef08a", "#facc15", "#f59e0b"]
+        : FW_SCHEMES[Math.floor(Math.random() * FW_SCHEMES.length)];
     rockets.push({
       x: tx + (Math.random() - 0.5) * 44,
       y: vh + 12,
@@ -76,7 +80,78 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
       vy: -11.5 - Math.random() * 2.5,
       color: scheme[1],
       scheme,
+      shape,
     });
+  }
+
+  function spawnShapedBurst(cx, cy, shape, scheme = null) {
+    if (!fxOn) return;
+    const palette = scheme || (shape === "heart"
+      ? ["#fff1f2", "#fb7185", "#f43f5e", "#fde047"]
+      : ["#fffef2", "#fef08a", "#facc15", "#f59e0b"]);
+    burstFlashes.push({ x: cx, y: cy, r: 8, maxR: 84, life: 1, color: palette[1] });
+    const count = shape === "heart" ? 56 : 60;
+    for (let i = 0; i < count; i++) {
+      const t = (Math.PI * 2 * i) / count;
+      let vx = 0, vy = 0;
+      if (shape === "heart") {
+        // Parametric heart curve
+        const hx = 16 * Math.pow(Math.sin(t), 3);
+        const hy = -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+        vx = hx * 0.25;
+        vy = hy * 0.25;
+      } else {
+        // 5-petal Hoa Mai flower curve
+        const rPetal = 1.6 + 2.4 * Math.abs(Math.cos(2.5 * t));
+        vx = Math.cos(t) * rPetal;
+        vy = Math.sin(t) * rPetal;
+      }
+      sparks.push({
+        x: cx, y: cy, px: cx, py: cy,
+        vx: vx * (0.94 + Math.random() * 0.12),
+        vy: vy * (0.94 + Math.random() * 0.12),
+        life: 1,
+        decay: 0.0078 + Math.random() * 0.0035,
+        r: 2.8 + Math.random() * 1.3,
+        color: palette[i % palette.length],
+      });
+    }
+    if (shape === "mai") {
+      // Warm amber flower center
+      for (let i = 0; i < 12; i++) {
+        const a = (Math.PI * 2 * i) / 12;
+        sparks.push({
+          x: cx, y: cy, px: cx, py: cy,
+          vx: Math.cos(a) * 0.9,
+          vy: Math.sin(a) * 0.9,
+          life: 1,
+          decay: 0.011,
+          r: 2.5,
+          color: "#ea580c",
+        });
+      }
+    }
+    if (sparks.length > 460) sparks.splice(0, sparks.length - 460);
+  }
+
+  function launchSpecialSalvo() {
+    if (!fxOn) return;
+    launchRocket(vw * 0.34, vh * 0.24, "heart");
+    setTimeout(() => launchRocket(vw * 0.66, vh * 0.22, "mai"), 260);
+  }
+
+  function launchWishLantern(senderName) {
+    if (!fxOn) return;
+    const clean = String(senderName || "Khách xuân").trim().slice(0, 18);
+    wishLanterns.push({
+      x: vw * (0.14 + Math.random() * 0.72),
+      y: vh + 32,
+      vy: -(0.62 + Math.random() * 0.28),
+      phase: Math.random() * Math.PI * 2,
+      label: clean,
+      alpha: 0,
+    });
+    if (wishLanterns.length > 8) wishLanterns.shift();
   }
 
   function spawnBurst(cx, cy, count = 48, scheme = null) {
@@ -179,7 +254,8 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
     ctx.clearRect(0, 0, w, h);
 
     if (tickNum % 58 === 0) {
-      launchRocket(w * (0.12 + Math.random() * 0.76), h * (0.1 + Math.random() * 0.3));
+      const rShape = Math.random() < 0.16 ? "heart" : Math.random() < 0.32 ? "mai" : null;
+      launchRocket(w * (0.12 + Math.random() * 0.76), h * (0.1 + Math.random() * 0.3), rShape);
       if (Math.random() > 0.58) {
         setTimeout(() => launchRocket(w * (0.12 + Math.random() * 0.76), h * (0.12 + Math.random() * 0.28)), 220);
       }
@@ -201,6 +277,42 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
       ctx.beginPath();
       ctx.arc(0, l.size * 0.22, l.size * 0.26, 0, Math.PI * 2);
       ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating Wish Sky Lanterns (carrying sender name in realtime!)
+    for (let i = wishLanterns.length - 1; i >= 0; i--) {
+      const wl = wishLanterns[i];
+      wl.phase += 0.018;
+      wl.y += wl.vy;
+      wl.x += Math.sin(wl.phase) * 0.42;
+      if (wl.y > h - 100) wl.alpha = Math.min(1, wl.alpha + 0.03);
+      else if (wl.y < 80) wl.alpha = Math.max(0, wl.alpha - 0.025);
+      else wl.alpha = Math.min(1, wl.alpha + 0.02);
+      if (wl.y < -60) { wishLanterns.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = wl.alpha;
+      ctx.translate(wl.x, wl.y);
+      const lg = ctx.createRadialGradient(0, 0, 2, 0, 0, 26);
+      lg.addColorStop(0, "rgba(254, 240, 138, 0.75)");
+      lg.addColorStop(0.55, "rgba(251, 146, 60, 0.42)");
+      lg.addColorStop(1, "rgba(251, 146, 60, 0)");
+      ctx.fillStyle = lg;
+      ctx.beginPath();
+      ctx.arc(0, 0, 26, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "rgba(234, 88, 12, 0.88)";
+      ctx.beginPath();
+      ctx.roundRect(-10, -13, 20, 24, 6);
+      ctx.fill();
+      ctx.fillStyle = "rgba(254, 249, 195, 0.92)";
+      ctx.beginPath();
+      ctx.arc(0, 4, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.font = "600 10.5px 'Be Vietnam Pro', sans-serif";
+      ctx.textAlign = "center";
+      ctx.fillStyle = "rgba(254, 243, 199, 0.95)";
+      ctx.fillText(wl.label, 0, 24);
       ctx.restore();
     }
 
@@ -253,7 +365,8 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
       ctx.arc(rk.x, rk.y, 2.8, 0, Math.PI * 2);
       ctx.fill();
       if (rk.y <= rk.ty) {
-        spawnBurst(rk.tx, rk.ty, 52, rk.scheme);
+        if (rk.shape) spawnShapedBurst(rk.tx, rk.ty, rk.shape, rk.scheme);
+        else spawnBurst(rk.tx, rk.ty, 52, rk.scheme);
         rockets.splice(i, 1);
       }
     }
@@ -379,5 +492,14 @@ export function createEffectsEngine({ onBoomSfx, isAudioPlaying }) {
     return fxOn;
   }
 
-  return { start, toggleFx, launchRocket, spawnBurst, pulseBranches, isFxOn: () => fxOn };
+  return {
+    start,
+    toggleFx,
+    launchRocket,
+    launchSpecialSalvo,
+    launchWishLantern,
+    spawnBurst,
+    pulseBranches,
+    isFxOn: () => fxOn,
+  };
 }
