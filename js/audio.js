@@ -79,6 +79,11 @@ export const TRACK_ORDER = [
 
 export function createAudioEngine({ showToast, pulseBranches }) {
   let audioCtx = null;
+  let masterGain = null;
+  let analyser = null;
+  let freqData = null;
+  let mediaSrcConnected = false;
+  let vizRaf = null;
   let noiseBuf = null;
   let musicTimer = null;
   let mIdx = 0;
@@ -99,7 +104,16 @@ export function createAudioEngine({ showToast, pulseBranches }) {
   customAudioEl.setAttribute("data-src-url", DEFAULT_AUDIO_URL);
 
   function ensureAudioCtx() {
-    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      masterGain = audioCtx.createGain();
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 64;
+      analyser.smoothingTimeConstant = 0.78;
+      freqData = new Uint8Array(analyser.frequencyBinCount);
+      masterGain.connect(analyser);
+      analyser.connect(audioCtx.destination);
+    }
     if (audioCtx.state === "suspended") audioCtx.resume().catch(() => {});
     if (!noiseBuf && audioCtx) {
       const len = Math.floor(audioCtx.sampleRate * 0.25);
@@ -107,7 +121,64 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       const d = noiseBuf.getChannelData(0);
       for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
     }
+    if (!vizRaf) startVisualizerLoop();
     return audioCtx;
+  }
+
+  function getOutNode() {
+    return masterGain || (audioCtx && audioCtx.destination);
+  }
+
+  function connectCustomMediaToAnalyser() {
+    if (mediaSrcConnected || !audioCtx || !masterGain) return;
+    try {
+      const srcUrl = customAudioEl.getAttribute("data-src-url") || customAudioEl.src || "";
+      const isCrossOrigin = /^https?:\/\//i.test(srcUrl) && !srcUrl.startsWith(window.location.origin);
+      if (isCrossOrigin) return;
+      const srcNode = audioCtx.createMediaElementSource(customAudioEl);
+      srcNode.connect(masterGain);
+      mediaSrcConnected = true;
+    } catch {}
+  }
+
+  function startVisualizerLoop() {
+    const loop = () => {
+      vizRaf = requestAnimationFrame(loop);
+      const bars = document.querySelectorAll("#eq-bars .eq-bar");
+      const avatarWrap = document.querySelector(".hero-avatar-wrap");
+      if (!audioOn || !analyser || !freqData) {
+        bars.forEach((b) => { b.style.height = ""; });
+        if (avatarWrap) avatarWrap.style.boxShadow = "";
+        return;
+      }
+      analyser.getByteFrequencyData(freqData);
+      let energy = 0;
+      for (let i = 0; i < 6; i++) energy += freqData[i] || 0;
+      energy = energy / (6 * 255);
+
+      const useFallback = energy < 0.01 && currentTrack === "custom";
+      if (useFallback) {
+        const t = performance.now() / 180;
+        bars.forEach((b, i) => {
+          const h = 5 + Math.abs(Math.sin(t + i * 0.9)) * 10;
+          b.style.height = `${h.toFixed(1)}px`;
+        });
+        if (avatarWrap) avatarWrap.style.boxShadow = "";
+        return;
+      }
+
+      bars.forEach((b, i) => {
+        const val = (freqData[i * 2 + 1] || freqData[i] || 0) / 255;
+        const h = Math.max(4, Math.min(16, 4 + val * 14));
+        b.style.height = `${h.toFixed(1)}px`;
+      });
+      if (avatarWrap) {
+        const glow = Math.round(36 + energy * 48);
+        const alpha = (0.38 + energy * 0.48).toFixed(2);
+        avatarWrap.style.boxShadow = `0 0 ${glow}px rgba(251, 191, 36, ${alpha}), 0 14px 32px rgba(0, 0, 0, 0.5)`;
+      }
+    };
+    vizRaf = requestAnimationFrame(loop);
   }
 
   function stopVinylNoise() {
@@ -136,7 +207,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     vinylGain = ctxA.createGain();
     vinylGain.gain.value = 0.08 * musicVol;
     vinylNode.connect(vinylGain);
-    vinylGain.connect(ctxA.destination);
+    vinylGain.connect(getOutNode());
     vinylNode.start();
   }
 
@@ -151,7 +222,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     g.gain.setValueAtTime(volScale * musicVol, t);
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.18);
     o.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(getOutNode());
     o.start(t);
     o.stop(t + 0.19);
   }
@@ -169,7 +240,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     g.gain.exponentialRampToValueAtTime(0.001, t + decay);
     src.connect(hp);
     hp.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(getOutNode());
     src.start(t);
     src.stop(t + decay + 0.01);
   }
@@ -188,7 +259,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
     src.connect(bp);
     bp.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(getOutNode());
     src.start(t);
     src.stop(t + 0.12);
   }
@@ -209,7 +280,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(flt);
     flt.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(getOutNode());
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -229,7 +300,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     g.gain.exponentialRampToValueAtTime(0.001, t + dur);
     o.connect(flt);
     flt.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(getOutNode());
     o.start(t);
     o.stop(t + dur + 0.02);
   }
@@ -252,7 +323,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     o1.connect(g);
     o2.connect(g2);
     g2.connect(g);
-    g.connect(audioCtx.destination);
+    g.connect(getOutNode());
     o1.start(t);
     o2.start(t);
     o1.stop(t + dur + 0.05);
@@ -269,7 +340,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     gain.gain.exponentialRampToValueAtTime(0.075 * musicVol, audioCtx.currentTime + 0.022);
     gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 1.05);
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(getOutNode());
     osc.start();
     osc.stop(audioCtx.currentTime + 1.1);
     if (pulseBranches) pulseBranches(null, 2);
@@ -291,7 +362,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       gain.gain.exponentialRampToValueAtTime(0.0008, t + dur);
       osc.connect(filter);
       filter.connect(gain);
-      gain.connect(audioCtx.destination);
+      gain.connect(getOutNode());
       osc.start(t);
       osc.stop(t + dur + 0.05);
     });
@@ -315,7 +386,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     gain.gain.linearRampToValueAtTime(0.058 * musicVol, t + 0.18);
     gain.gain.exponentialRampToValueAtTime(0.001, t + 1.08);
     osc.connect(gain);
-    gain.connect(audioCtx.destination);
+    gain.connect(getOutNode());
     osc.start(t);
     lfo.start(t);
     osc.stop(t + 1.12);
@@ -433,6 +504,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     stopMusicEngine();
     ensureAudioCtx();
     if (currentTrack === "custom") {
+      connectCustomMediaToAnalyser();
       customAudioEl.volume = musicVol;
       customAudioEl.play().catch(() => {});
       return;
@@ -516,6 +588,7 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     if (currentTrack === "custom") {
       customAudioEl.volume = musicVol;
       ensureAudioCtx();
+      connectCustomMediaToAnalyser();
       customAudioEl.play().then(() => {
         audioOn = true;
         syncAudioUI();
