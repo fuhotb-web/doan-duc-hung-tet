@@ -125,6 +125,35 @@ export async function incrementVisit() {
   return data;
 }
 
+export async function fetchGameScores(limit = 15) {
+  const { data, error } = await supabase
+    .from("game_scores")
+    .select("id, player_name, score, created_at")
+    .order("score", { ascending: false })
+    .order("created_at", { ascending: false })
+    .limit(limit);
+  if (error) throw error;
+  return data || [];
+}
+
+export async function submitGameScore(playerName, score) {
+  const safeScore = Math.max(0, Math.min(500, Math.round(Number(score) || 0)));
+  const safeName = (String(playerName || "Khách xuân").trim() || "Khách xuân").slice(0, 40);
+  const { data, error } = await supabase
+    .from("game_scores")
+    .insert({ player_name: safeName, score: safeScore })
+    .select("id, player_name, score, created_at")
+    .single();
+  if (error) throw error;
+  return data;
+}
+
+export async function changeAdminPassword(newPassword) {
+  const { data, error } = await supabase.auth.updateUser({ password: newPassword });
+  if (error) throw error;
+  return data;
+}
+
 export async function rollLixiOnline(visitorName) {
   const { data, error } = await supabase.rpc("roll_lixi", {
     p_visitor_name: visitorName || "Khách xuân",
