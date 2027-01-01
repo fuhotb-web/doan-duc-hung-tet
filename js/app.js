@@ -23,12 +23,14 @@ import {
   fetchRecentSpins,
   clearAllSpins,
   incrementVisit,
+  changeAdminPassword,
   uploadMediaFile,
   subscribeRealtime,
 } from "./supabase-client.js";
 import { createEffectsEngine } from "./effects.js";
 import { createAudioEngine } from "./audio.js";
 import { createLuckyWheel } from "./wheel.js";
+import { createLixiGame } from "./game.js";
 
 const VISITOR_NAME_KEY = "tet_visitor_name_v1";
 const LIKED_WISHES_KEY = "tet_liked_wishes_v1";
@@ -80,6 +82,7 @@ let currentTab = 0;
 let clockOpen = false;
 let currentUser = null;
 let currentFortune = FORTUNES[0];
+let cardTheme = "imperial";
 let tetCelebrated = false;
 let draftAvatarUrl = "";
 let draftAvatarFile = null;
@@ -331,6 +334,110 @@ function downloadFortuneCard() {
   showToast("Đã tải ảnh thiệp quẻ đầu năm!");
 }
 
+function renderBranchWishes() {
+  const wrap = document.getElementById("branch-wishes");
+  if (!wrap) return;
+  const top = wishes.slice(0, 4);
+  const spots = [
+    { top: "54px", left: "16%" },
+    { top: "78px", left: "26%" },
+    { top: "54px", right: "16%" },
+    { top: "78px", right: "26%" },
+  ];
+  wrap.innerHTML = top.map((w, i) => {
+    const pos = spots[i];
+    const style = pos.left
+      ? `top:${pos.top};left:${pos.left};animation-delay:${(-i * 0.7).toFixed(1)}s;`
+      : `top:${pos.top};right:${pos.right};animation-delay:${(-i * 0.7).toFixed(1)}s;`;
+    return `<button type="button" class="branch-envelope" style="${style}" data-env-wish="${Number(w.id)}" title="Lời chúc từ ${escapeHtml(w.sender_name)}">福</button>`;
+  }).join("");
+}
+
+function downloadCustomGreetingCard() {
+  const toName = (document.getElementById("card-to-name").value || "Bạn hiền").trim();
+  const fromName = (document.getElementById("card-from-name").value || profile.name || "ĐOÀN ĐỨC HÙNG").trim();
+  const msg = (document.getElementById("card-message").value || "Chúc năm mới Đinh Mùi 2027 An Khang Thịnh Vượng!").trim();
+  if (fromName && fromName !== profile.name) saveVisitorName(fromName);
+
+  const palettes = {
+    imperial: { c1: "#7f1d1d", c2: "#450a0a", line: "rgba(253,224,71,0.8)", title: "#fef08a", body: "#fffaf0", sub: "#fcd34d" },
+    blossom:  { c1: "#831843", c2: "#4a044e", line: "rgba(251,207,232,0.8)", title: "#fbcfe8", body: "#fff1f2", sub: "#fde68a" },
+    minimal:  { c1: "#1c1917", c2: "#0c0a09", line: "rgba(245,158,11,0.75)", title: "#fde68a", body: "#fafaf9", sub: "#d6d3d1" },
+  };
+  const pal = palettes[cardTheme] || palettes.imperial;
+
+  const cv = document.createElement("canvas");
+  cv.width = 960;
+  cv.height = 1200;
+  const cx = cv.getContext("2d");
+  const grad = cx.createLinearGradient(0, 0, 0, 1200);
+  grad.addColorStop(0, pal.c1);
+  grad.addColorStop(1, pal.c2);
+  cx.fillStyle = grad;
+  cx.fillRect(0, 0, 960, 1200);
+
+  cx.strokeStyle = pal.line;
+  cx.lineWidth = 6;
+  cx.strokeRect(42, 42, 876, 1116);
+  cx.lineWidth = 2;
+  cx.strokeRect(58, 58, 844, 1084);
+
+  cx.textAlign = "center";
+  cx.fillStyle = pal.sub;
+  cx.font = "600 28px 'Be Vietnam Pro', sans-serif";
+  cx.fillText("XUÂN ĐINH MÙI · 2027", 480, 170);
+
+  cx.fillStyle = pal.title;
+  cx.font = "700 62px 'Cormorant Garamond', Georgia, serif";
+  cx.fillText("CHÚC MỪNG NĂM MỚI", 480, 280);
+
+  cx.fillStyle = pal.line;
+  cx.fillRect(310, 330, 340, 2);
+
+  cx.fillStyle = pal.sub;
+  cx.font = "600 30px 'Be Vietnam Pro', sans-serif";
+  cx.fillText(`Thân gửi: ${toName}`, 480, 420);
+
+  cx.fillStyle = pal.body;
+  cx.font = "600 38px 'Cormorant Garamond', Georgia, serif";
+  const words = msg.split(" ");
+  let line = "";
+  let y = 560;
+  for (const w of words) {
+    const test = line ? `${line} ${w}` : w;
+    if (cx.measureText(test).width > 720) {
+      cx.fillText(line, 480, y);
+      line = w;
+      y += 58;
+    } else line = test;
+  }
+  if (line) cx.fillText(line, 480, y);
+
+  cx.fillStyle = pal.line;
+  cx.fillRect(310, 900, 340, 2);
+
+  cx.fillStyle = pal.title;
+  cx.font = "600 30px 'Be Vietnam Pro', sans-serif";
+  cx.fillText(`Người chúc: ${fromName}`, 480, 980);
+
+  cx.fillStyle = "rgba(255,250,240,0.58)";
+  cx.font = "500 20px 'IBM Plex Mono', monospace";
+  cx.fillText("fuhotb-web.github.io/doan-duc-hung-tet", 480, 1085);
+
+  const a = document.createElement("a");
+  a.download = "thiep-chuc-tet-2027.png";
+  a.href = cv.toDataURL("image/png");
+  a.click();
+  showToast("Đã tải ảnh thiệp chúc Tết PNG!");
+}
+
+const lixiGame = createLixiGame({
+  playUiSfx: (kind) => audio.playUiSfx(kind),
+  getPlayerName: () => getSavedVisitorName(),
+  onSaveName: (name) => saveVisitorName(name),
+  showToast,
+});
+
 function renderAdminMemories() {
   const wrap = document.getElementById("admin-memories-list");
   if (!wrap) return;
@@ -381,6 +488,7 @@ function updateWishCount() {
 
 function renderWishes() {
   updateWishCount();
+  renderBranchWishes();
   const container = document.getElementById("wish-list");
   if (!container) return;
   if (!wishes.length) {
@@ -855,6 +963,33 @@ function bindEvents() {
     document.getElementById("qr-modal").classList.remove("hidden");
   });
 
+  // Greeting Card Modal
+  document.getElementById("btn-open-card").addEventListener("click", () => {
+    const f = document.getElementById("card-from-name");
+    if (f && !f.value) f.value = getSavedVisitorName() || profile.name || "";
+    document.getElementById("card-modal").classList.remove("hidden");
+  });
+  document.querySelectorAll("[data-card-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      cardTheme = btn.dataset.cardTheme;
+      document.querySelectorAll("[data-card-theme]").forEach((b) => b.classList.toggle("is-active", b === btn));
+    });
+  });
+  document.getElementById("btn-download-card").addEventListener("click", downloadCustomGreetingCard);
+
+  // Branch Hanging Wish Envelopes
+  document.getElementById("branch-wishes").addEventListener("click", (e) => {
+    const env = e.target.closest("[data-env-wish]");
+    if (!env) return;
+    const id = Number(env.dataset.envWish);
+    const w = wishes.find((x) => Number(x.id) === id);
+    if (w) {
+      audio.ensureAudioCtx();
+      audio.playUiSfx("lixi");
+      showToast(`${w.sender_name}: “${w.message.slice(0, 68)}${w.message.length > 68 ? "…" : ""}”`);
+    }
+  });
+
   // Supabase Admin Auth Sign In
   document.getElementById("auth-form").addEventListener("submit", async (e) => {
     e.preventDefault();
@@ -920,7 +1055,7 @@ function bindEvents() {
   document.getElementById("f-avt-file").addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { showToast("Ảnh tối đa 5 MB"); return; }
+    if (file.size > 25 * 1024 * 1024) { showToast("Ảnh tối đa 25 MB"); return; }
     draftAvatarFile = file;
     const reader = new FileReader();
     reader.onload = (ev) => {
@@ -943,7 +1078,7 @@ function bindEvents() {
   document.getElementById("f-bg-file").addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    if (file.size > 8 * 1024 * 1024) { showToast("Ảnh nền tối đa 8 MB"); return; }
+    if (file.size > 25 * 1024 * 1024) { showToast("Ảnh nền tối đa 25 MB"); return; }
     draftBgFile = file;
     document.getElementById("f-bg-status").textContent = file.name;
     showToast("Đã chọn ảnh nền mới — bấm Lưu để tải lên");
@@ -986,7 +1121,7 @@ function bindEvents() {
   document.getElementById("f-audio-file").addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    if (file.size > 10 * 1024 * 1024) { showToast("File nhạc tối đa 10 MB"); return; }
+    if (file.size > 25 * 1024 * 1024) { showToast("File nhạc tối đa 25 MB"); return; }
     draftAudioFile = file;
     const baseName = file.name.replace(/\.[^.]+$/, "").slice(0, 60);
     document.getElementById("f-audio-title").value = baseName || "Nhạc xuân";
@@ -1018,11 +1153,33 @@ function bindEvents() {
   document.getElementById("f-qr-file").addEventListener("change", (e) => {
     const file = e.target.files && e.target.files[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { showToast("Ảnh QR tối đa 5 MB"); return; }
+    if (file.size > 25 * 1024 * 1024) { showToast("Ảnh QR tối đa 25 MB"); return; }
     draftQrFile = file;
     document.getElementById("f-qr-url").value = "";
     document.getElementById("f-qr-status").textContent = `Sẵn sàng tải lên: ${file.name}`;
   });
+  // Admin Change Password
+  document.getElementById("btn-change-pw").addEventListener("click", async () => {
+    const pw1 = document.getElementById("f-new-pw").value;
+    const pw2 = document.getElementById("f-confirm-pw").value;
+    if (!pw1 || pw1.length < 6) { showToast("Mật khẩu mới tối thiểu 6 ký tự"); return; }
+    if (pw1 !== pw2) { showToast("Hai mật khẩu nhập lại chưa khớp"); return; }
+    const btn = document.getElementById("btn-change-pw");
+    btn.disabled = true;
+    btn.textContent = "Đang cập nhật...";
+    try {
+      await changeAdminPassword(pw1);
+      document.getElementById("f-new-pw").value = "";
+      document.getElementById("f-confirm-pw").value = "";
+      showToast("Đã đổi mật khẩu Admin thành công!");
+    } catch {
+      showToast("Không đổi được mật khẩu — hãy đăng nhập lại");
+    } finally {
+      btn.disabled = false;
+      btn.textContent = "Cập nhật mật khẩu";
+    }
+  });
+
   document.getElementById("btn-clear-spins").addEventListener("click", async () => {
     if (!confirm("Xóa toàn bộ lịch sử quay lì xì?")) return;
     try {
@@ -1226,6 +1383,7 @@ async function init() {
   audio.bindUI();
   bindEvents();
   wheel.start();
+  lixiGame.bind();
   effects.start();
 
   updateClock();
