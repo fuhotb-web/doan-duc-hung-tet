@@ -516,7 +516,10 @@ export function createAudioEngine({ showToast, pulseBranches }) {
     musicTimer = setInterval(() => stepTrack(tr), tr.tempo);
   }
 
+  let displayTitleOverride = "";
+
   function getTrackLabel() {
+    if (displayTitleOverride && currentTrack === "custom") return displayTitleOverride;
     if (currentTrack === "custom") return customAudioEl.dataset.label || "Nhạc nền";
     return (TRACKS[currentTrack] && TRACKS[currentTrack].name) || "Năm Mới Bình An";
   }
@@ -553,7 +556,10 @@ export function createAudioEngine({ showToast, pulseBranches }) {
       customAudioEl.load();
       if (wasPlayingCustom) customAudioEl.play().catch(() => {});
     }
-    if (!customAudioEl.dataset.blobUrl) customAudioEl.dataset.label = nextLabel;
+    if (!customAudioEl.dataset.blobUrl) {
+      customAudioEl.dataset.label = nextLabel;
+      displayTitleOverride = audioTitle || "";
+    }
 
     if (!userSwitchedTrack && defaultTrack && TRACK_ORDER.includes(defaultTrack)) {
       const changed = currentTrack !== defaultTrack;
